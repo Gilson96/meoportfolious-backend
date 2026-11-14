@@ -2,17 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\VerifiesShopifyWebhooks;
+use App\Jobs\ProcessShopifyWebhookJob;
 use App\Models\Shop;
 use App\Models\ShopifyInstall;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
-use RuntimeException;
 
 class ShopifyController extends Controller
 {
+    use VerifiesShopifyWebhooks;
+
     public const STATE_SESSION_KEY = 'shopify_oauth_state';
 
     public function getAuth(Request $request): RedirectResponse|View
@@ -71,9 +75,9 @@ class ShopifyController extends Controller
         if ($shop !== null) {
             $install->shop()->associate($shop)->save();
             $shop->config = [...$shop->config, 'shop_link' => 'https://'.$shopDomain.'/'];
-            $shop->save(); 
+            $shop->save();
 
-            $shopifyActions->setupWebhooks(deleteFirst:true);
+            $shopifyActions->setupWebhooks($shopDomain, deleteFirst: true);
         }
 
         return redirect($this->shopAppUrl($shopDomain));
@@ -129,5 +133,47 @@ class ShopifyController extends Controller
         $expectedHmac = hash_hmac('sha256', $message, (string) config('services.shopify.secret'));
 
         return hash_equals($expectedHmac, $hmac);
+    }
+
+    public function appUninstall(Request $request): Response
+    {
+        if (! $this->hasValidWebhookSignature($request)) {
+            abort(403);
+        }
+
+        ShopifyInstall::query()
+            ->where('shop_domain', $request->header('X-Shopify-Shop-Domain'))
+            ->delete();
+
+        return response()->noContent();
+    }
+
+    public function shopifyOrder(Request $request): Response
+    {
+        if (! $this->hasValidWebhookSignature($request)) {
+            abort(403);
+        }
+
+        $install = ShopifyInstall::query()->where('shop_domain', $request->header('X-Shopify-Shop-Domain'))->first();
+
+        if ($install === null) {
+            abort(404);
+        }
+
+        ProcessShopifyWebhookJob::dispatch($install, 'orders/create', $this->orderPayloadFrom($request));
+
+        return response()->noContent();
+    }
+
+    private function orderPayloadFrom(Request $request): array
+    {
+        return [
+            'external_order_id' => (string) $request->input('id'),
+            'order_number' => $request->input('order_number'),
+            'created_at' => $request->input('created_at'),
+            'total_price' => $request->input('total_price'),
+            'shop_session_id' => collect($request->input('note_attributes', []))->firstWhere('name', 'shop_session_id')['value'] ?? null,
+            'line_items' => $request['line_items'][0]['title'],
+        ];
     }
 }
