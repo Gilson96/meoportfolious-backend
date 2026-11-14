@@ -31,12 +31,4 @@ class GameSessionController extends Controller
         return $game_session->load('inventory');
     }
 
-    // public function destroy(GameSession $game_session): bool
-    // {
-    //     if (! $game_session->hasExpired()) {
-    //         return $game_session->delete();
-    //     }
-
-    //     return true;
-    // }
 }
