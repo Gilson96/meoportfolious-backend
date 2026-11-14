@@ -11,7 +11,7 @@ class GameSession extends Model
 {
     use HasUuids;
 
-    public const INITIAL_CREDITS = 1000;
+        public const INITIAL_CREDITS = 1000;
 
     protected $fillable = ['credits', 'expires_at'];
 
@@ -42,8 +42,8 @@ class GameSession extends Model
         return $this->expires_at->isPast();
     }
 
-    // public function hasItems(): bool
-    // {
-    //     return $this->inventory()->exists();
-    // }
+    public function deductCredits(int $credits): void
+    {
+        $this->decrement('credits', $credits);
+    }
 }
