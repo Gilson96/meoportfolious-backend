@@ -2,31 +2,22 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Shop;
 use App\Models\ShopifyInstall;
-use App\Models\ShopSession;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Request;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use RuntimeException;
 
 class ShopifyActionsController extends Controller
 {
-    public const WEBHOOK_TOPICS = ['ORDERS_CREATE'];
+    public const WEBHOOK_TOPICS = ['APP_UNINSTALLED', 'ORDERS_CREATE'];
 
-    /**
-     * Run a query or mutation against the shop's Shopify Admin GraphQL API.
-     *
-     * @param  array<string, mixed>  $variables
-     */
-    public function graphQLRequestSetup(string $query): ?array
+    public function graphQLRequestSetup(string $shopDomain, string $query, array $variables = []): ?array
     {
-        $shop_domain = request()->header('X-Shopify-Shop-Domain');
-        $install = ShopifyInstall::query()->with('shop')->where('shop_domain', $shop_domain)->first();
+        $install = ShopifyInstall::query()->with('shop')->where('shop_domain', $shopDomain)->first();
 
         if ($install === null) {
-            Log::error('Shopify GraphQL request attempted for a shop without an install', ['shop' => $shop_domain]);
+            Log::error('Shopify GraphQL request attempted for a shop without an install', ['shop' => $shopDomain]);
 
             return null;
         }
@@ -36,39 +27,73 @@ class ShopifyActionsController extends Controller
         try {
             $response = Http::withHeaders(['X-Shopify-Access-Token' => $install->access_token])
                 ->acceptJson()
-                ->post($url, array_filter([ 'query' => $query ]));
+                ->post($url, array_filter(['query' => $query, 'variables' => $variables]));
         } catch (ConnectionException $exception) {
             Log::error('Shopify GraphQL request errored', [
                 'shop_domain' => $install->shop_domain,
                 'url' => $url,
                 'error' => $exception->getMessage(),
+                'variables' => $variables,
             ]);
 
             return null;
         }
 
+        $this->logShopifyErrors($response, $install->shop_domain, $query, $variables);
+
         return $response->json('data');
     }
 
-    public function setupWebhooks(bool $deleteFirst = false): void
+    private function logShopifyErrors(Response $response, string $shopDomain, string $query, array $variables): void
     {
-        if ($deleteFirst){  
-            $this->deleteWebhooksByTopic(self::WEBHOOK_TOPICS);
+        $context = [
+            'shop_domain' => $shopDomain,
+            'status' => $response->status(),
+            'query' => $query,
+            'variables' => $variables,
+        ];
+
+        $topLevelErrors = $response->json('errors');
+
+        if ($response->failed() || filled($topLevelErrors)) {
+            Log::error('Shopify GraphQL request returned errors', [
+                ...$context,
+                'errors' => $topLevelErrors ?? $response->body(),
+            ]);
         }
 
-        $this->addWebhookByGraphQL('ORDERS_CREATE', route('shopify.order_create'));
-    } 
+        foreach ((array) $response->json('data') as $operationName => $operationResult) {
+            $userErrors = data_get($operationResult, 'userErrors');
 
+            if (filled($userErrors)) {
+                Log::error('Shopify GraphQL mutation returned userErrors', [
+                    ...$context,
+                    'operation' => $operationName,
+                    'user_errors' => $userErrors,
+                ]);
+            }
+        }
+    }
 
-    public function addWebhookByGraphQL(string $topic, string $callbackUrl): ?array
+    public function setupWebhooks(string $shopDomain, bool $deleteFirst = false): void
     {
-        return $this->graphQLRequestSetup(<<<GRAPHQL
+        if ($deleteFirst) {
+            $this->deleteWebhooksByTopic($shopDomain, self::WEBHOOK_TOPICS);
+        }
+
+        $this->addWebhookByGraphQL($shopDomain, 'ORDERS_CREATE', route('shopify.order_create'));
+        $this->addWebhookByGraphQL($shopDomain, 'APP_UNINSTALLED', route('shopify.app_uninstalled'));
+    }
+
+    public function addWebhookByGraphQL(string $shopDomain, string $topic, string $uri): ?array
+    {
+        return $this->graphQLRequestSetup($shopDomain, <<<GRAPHQL
             mutation {
                 webhookSubscriptionCreate(
                     topic: $topic
                     webhookSubscription: {
                         format: JSON,
-                        callbackUrl: "$callbackUrl"
+                        uri: "$uri"
                     }
                 ) {
                     userErrors {
@@ -83,19 +108,45 @@ class ShopifyActionsController extends Controller
         GRAPHQL);
     }
 
-
-    public function deleteWebhooksByTopic(array $topics): void
+    public function deleteWebhooksByTopic(string $shopDomain, array $topics): void
     {
-        $existing = $this->graphQLRequestSetup('{ webhookSubscriptions(first: 20) { edges { node { id topic } } } }');
-
-        foreach (data_get($existing, 'webhookSubscriptions.edges', []) as $edge) {
-            if (in_array($edge['node']['topic'], $topics, true)) {
-                $this->graphQLRequestSetup(<<<'GRAPHQL'
-                    mutation webhookSubscriptionDelete($id: ID!) {
-                    webhookSubscriptionDelete(id: $id) { deletedWebhookSubscriptionId userErrors { field message } }}
-                    GRAPHQL);
+        $listWebhooksQuery = <<<'GRAPHQL'
+            query {
+                webhookSubscriptions(first: 20) {
+                    edges {
+                        node {
+                            id
+                            topic
+                        }
+                    }
+                }
             }
+            GRAPHQL;
+
+        $deleteWebhookMutation = <<<'GRAPHQL'
+            mutation webhookSubscriptionDelete($id: ID!) {
+                webhookSubscriptionDelete(id: $id) {
+                    deletedWebhookSubscriptionId
+                    userErrors {
+                        field
+                        message
+                    }
+                }
+            }
+            GRAPHQL;
+
+        $response = $this->graphQLRequestSetup($shopDomain, $listWebhooksQuery);
+        $webhooks = data_get($response, 'webhookSubscriptions.edges', []);
+
+        foreach ($webhooks as $webhook) {
+            $webhookId = $webhook['node']['id'];
+            $webhookTopic = $webhook['node']['topic'];
+
+            if (! in_array($webhookTopic, $topics, true)) {
+                continue;
+            }
+
+            $this->graphQLRequestSetup($shopDomain, $deleteWebhookMutation, ['id' => $webhookId]);
         }
     }
 }
- 
