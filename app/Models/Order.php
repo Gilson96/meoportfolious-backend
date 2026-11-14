@@ -16,6 +16,11 @@ class Order extends Model
 
     public function gameSession(): BelongsTo
     {
+        return $this->belongsTo(GameSession::class);
+    }
+
+    public function shopSession(): BelongsTo
+    {
         return $this->belongsTo(ShopSession::class);
     }
 
@@ -24,4 +29,3 @@ class Order extends Model
         return ['payload' => 'array'];
     }
 }
- 
