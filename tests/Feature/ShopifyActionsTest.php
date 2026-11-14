@@ -6,10 +6,11 @@ use App\Models\ShopifyInstall;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 uses(RefreshDatabase::class);
 
-test('graphQl posts the query to the shop admin api and returns the data', function () {
+test('graphQLRequestSetup posts the query to the shop admin api and returns the data', function () {
     $shop = Shop::create(['config' => ['sprite_key' => 'shoes_shop']]);
     ShopifyInstall::factory()->for($shop)->create([
         'shop_domain' => 'shoes.myshopify.com',
@@ -20,62 +21,89 @@ test('graphQl posts the query to the shop admin api and returns the data', funct
         'shoes.myshopify.com/*' => Http::response(['data' => ['shop' => ['name' => 'Shoes']]]),
     ]);
 
-    $data = (new ShopifyActionsController)->graphQl('query { shop { name } }', $shop);
+    $data = (new ShopifyActionsController)->graphQLRequestSetup('shoes.myshopify.com', 'query { shop { name } }');
 
     expect($data)->toBe(['shop' => ['name' => 'Shoes']]);
 
-    Http::assertSent(fn (Request $request) => $request->url() === 'https://shoes.myshopify.com/admin/api/'.ShopifyActionsController::API_VERSION.'/graphql.json'
+    Http::assertSent(fn (Request $request) => $request->url() === 'https://shoes.myshopify.com/admin/api/2026-10/graphql.json'
         && $request->method() === 'POST'
         && $request->hasHeader('X-Shopify-Access-Token', 'shpat_secret')
         && $request['query'] === 'query { shop { name } }');
 });
 
-test('graphQl returns null when shopify responds with graphql errors', function () {
+test('graphQLRequestSetup returns null when shopify responds with graphql errors', function () {
     $shop = Shop::create(['config' => ['sprite_key' => 'shoes_shop']]);
-    ShopifyInstall::factory()->for($shop)->create();
+    ShopifyInstall::factory()->for($shop)->create(['shop_domain' => 'shoes.myshopify.com']);
 
     Http::fake([
         '*' => Http::response(['errors' => [['message' => 'Field does not exist']]]),
     ]);
 
-    expect((new ShopifyActionsController)->graphQl('query { nope }', $shop))->toBeNull();
+    expect((new ShopifyActionsController)->graphQLRequestSetup('shoes.myshopify.com', 'query { nope }'))->toBeNull();
 });
 
-test('graphQl returns null without calling shopify when the shop has no install', function () {
-    $shop = Shop::create(['config' => ['sprite_key' => 'shoes_shop']]);
-
+test('graphQLRequestSetup returns null without calling shopify when the shop has no install', function () {
     Http::fake();
 
-    expect((new ShopifyActionsController)->graphQl('query { shop { name } }', $shop))->toBeNull();
+    expect((new ShopifyActionsController)->graphQLRequestSetup('unknown.myshopify.com', 'query { shop { name } }'))->toBeNull();
 
     Http::assertNothingSent();
 });
 
-test('getProduct returns the id and title of the product with the most inventory', function () {
+test('deleteWebhooksByTopic sends the subscription id as a variable to the delete mutation', function () {
     $shop = Shop::create(['config' => ['sprite_key' => 'shoes_shop']]);
-    ShopifyInstall::factory()->for($shop)->create();
+    ShopifyInstall::factory()->for($shop)->create(['shop_domain' => 'shoes.myshopify.com']);
 
     Http::fake([
-        '*' => Http::response(['data' => ['products' => ['edges' => [
-            ['node' => ['id' => 'gid://shopify/Product/123', 'title' => 'Red Sneakers']],
-        ]]]]),
+        '*' => Http::sequence()
+            ->push(['data' => ['webhookSubscriptions' => ['edges' => [
+                ['node' => ['id' => 'gid://shopify/WebhookSubscription/1', 'topic' => 'ORDERS_CREATE']],
+                ['node' => ['id' => 'gid://shopify/WebhookSubscription/2', 'topic' => 'PRODUCTS_UPDATE']],
+            ]]]])
+            ->push(['data' => ['webhookSubscriptionDelete' => ['deletedWebhookSubscriptionId' => 'gid://shopify/WebhookSubscription/1', 'userErrors' => []]]]),
     ]);
 
-    expect((new ShopifyActionsController)->getProduct($shop))->toBe([
-        'id' => 'gid://shopify/Product/123',
-        'title' => 'Red Sneakers',
-    ]);
+    (new ShopifyActionsController)->deleteWebhooksByTopic('shoes.myshopify.com', ['ORDERS_CREATE']);
 
-    Http::assertSent(fn (Request $request) => str_contains($request['query'], 'sortKey: INVENTORY_TOTAL, reverse: true'));
+    Http::assertSentCount(2);
+    Http::assertSent(fn (Request $request) => str_contains($request['query'], 'webhookSubscriptionDelete')
+        && $request['variables'] === ['id' => 'gid://shopify/WebhookSubscription/1']);
 });
 
-test('getProduct throws when the store has no products', function () {
+test('graphQLRequestSetup logs top-level graphql errors', function () {
     $shop = Shop::create(['config' => ['sprite_key' => 'shoes_shop']]);
-    ShopifyInstall::factory()->for($shop)->create();
+    ShopifyInstall::factory()->for($shop)->create(['shop_domain' => 'shoes.myshopify.com']);
 
     Http::fake([
-        '*' => Http::response(['data' => ['products' => ['edges' => []]]]),
+        '*' => Http::response(['errors' => [['message' => 'Field does not exist']]]),
     ]);
 
-    (new ShopifyActionsController)->getProduct($shop);
-})->throws(RuntimeException::class, 'No products found in store');
+    Log::shouldReceive('error')
+        ->once()
+        ->withArgs(fn (string $message, array $context) => $message === 'Shopify GraphQL request returned errors'
+            && $context['errors'] === [['message' => 'Field does not exist']]);
+
+    (new ShopifyActionsController)->graphQLRequestSetup('shoes.myshopify.com', 'query { nope }');
+});
+
+test('addWebhookByGraphQL logs userErrors when shopify rejects the subscription', function () {
+    $shop = Shop::create(['config' => ['sprite_key' => 'shoes_shop']]);
+    ShopifyInstall::factory()->for($shop)->create(['shop_domain' => 'shoes.myshopify.com']);
+
+    $userErrors = [['field' => ['webhookSubscription', 'callbackUrl'], 'message' => 'Address for this topic has already been taken']];
+
+    Http::fake([
+        '*' => Http::response(['data' => ['webhookSubscriptionCreate' => [
+            'userErrors' => $userErrors,
+            'webhookSubscription' => null,
+        ]]]),
+    ]);
+
+    Log::shouldReceive('error')
+        ->once()
+        ->withArgs(fn (string $message, array $context) => $message === 'Shopify GraphQL mutation returned userErrors'
+            && $context['operation'] === 'webhookSubscriptionCreate'
+            && $context['user_errors'] === $userErrors);
+
+    (new ShopifyActionsController)->addWebhookByGraphQL('shoes.myshopify.com', 'ORDERS_CREATE', 'https://example.com/webhooks/orders');
+});

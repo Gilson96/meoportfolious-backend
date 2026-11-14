@@ -48,3 +48,15 @@ function something()
 {
     // ..
 }
+
+/**
+ * @param  array<string, mixed>  $payload
+ * @return array<string, string>
+ */
+function shopifyWebhookHeaders(array $payload, string $shopDomain, string $secret = 'test-secret'): array
+{
+    return [
+        'X-Shopify-Shop-Domain' => $shopDomain,
+        'X-Shopify-Hmac-Sha256' => base64_encode(hash_hmac('sha256', json_encode($payload), $secret, true)),
+    ];
+}
