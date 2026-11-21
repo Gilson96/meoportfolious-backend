@@ -12,7 +12,7 @@ class ShopSession extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['game_session_id', 'shop_id', 'created_at', 'closed_at'];
+    protected $fillable = ['game_session_id', 'shop_id', 'created_at', 'closed_at', 'external_cart_id'];
 
     public function gameSession(): BelongsTo
     {
