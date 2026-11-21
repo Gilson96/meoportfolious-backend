@@ -24,7 +24,7 @@ class ShopSeeder extends Seeder
             ],
         ]);
 
-        Shop::create([
+        $clothesShop = Shop::create([
             'config' => [
                 'sprite_key' => 'clothes_shop',
                 'textureURL' => '/meoportfolious-assets/Items/clothes_shop.png',
@@ -34,6 +34,17 @@ class ShopSeeder extends Seeder
                 'password' => 'rtsia',
                 'position' => ['x' => 180, 'y' => 150],
             ],
+        ]);
+
+        // The player in a blue outfit, sold in the clothes shop. Its sprite_key must equal the
+        // Shopify product title: the order webhook matches the line item title against it.
+        // Same frames as the player, so it reuses the player's atlas layout.
+        $clothesShop->items()->create([
+            'external_variant_id' => null,
+            'sprite_key' => 'Blue Outfit',
+            'textureURL' => '/meoportfolious-assets/Items/player_blue.png',
+            'atlasURL' => '/meoportfolious-assets/Items/player_blue_atlas.json',
+            'active' => true,
         ]);
 
         Shop::create([
@@ -53,7 +64,7 @@ class ShopSeeder extends Seeder
                 'sprite_key' => 'pet_shop',
                 'textureURL' => '/meoportfolious-assets/Items/pet_shop.png',
                 'atlasURL' => '/meoportfolious-assets/Items/pet_shop_atlas.json',
-                'provider' => 'react',
+                'provider' => 'bigcommerce',
                 'shop_link' => null,
                 'password' => null,
                 'position' => ['x' => 550, 'y' => 450],
