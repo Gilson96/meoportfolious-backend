@@ -149,4 +149,33 @@ class ShopifyActionsController extends Controller
             $this->graphQLRequestSetup($shopDomain, $deleteWebhookMutation, ['id' => $webhookId]);
         }
     }
+
+    public function getProducts(string $shopDomain): ?array
+    {
+        $data = $this->graphQLRequestSetup($shopDomain, <<<'GRAPHQL'
+            query GetProducts {
+                products(first: 100) {
+                    nodes {
+                        id
+                        title
+                        featuredMedia {
+                            ... on MediaImage {
+                                image {
+                                    url
+                                    width
+                                    height
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            GRAPHQL);
+
+        if ($data === null) {
+            return null;
+        }
+
+        return data_get($data, 'products.nodes', []);
+    }
 }
