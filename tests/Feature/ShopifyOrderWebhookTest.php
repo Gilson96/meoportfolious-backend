@@ -1,5 +1,6 @@
 <?php
 
+use App\Events\GameSessionInventoryUpdated;
 use App\Jobs\ProcessShopifyWebhookJob;
 use App\Models\GameSession;
 use App\Models\Item;
@@ -8,6 +9,7 @@ use App\Models\Shop;
 use App\Models\ShopifyInstall;
 use App\Models\ShopSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 
 uses(RefreshDatabase::class);
@@ -69,10 +71,29 @@ test('an order from a game shop session is recorded and its items are added to t
         ->and($this->gameSession->inventory()->pluck('items.id')->all())->toBe([$this->sneakers->id]);
 });
 
+test('a recorded order broadcasts the game session credits and inventory on its channel', function () {
+    Event::fake([GameSessionInventoryUpdated::class]);
+
+    $payload = shopifyOrderPayload([
+        'note_attributes' => [['name' => 'shop_session_id', 'value' => $this->shopSession->id]],
+    ]);
+
+    $this->postJson(route('shopify.order_create'), $payload, shopifyWebhookHeaders($payload, 'shoes.myshopify.com'))
+        ->assertNoContent();
+
+    Event::assertDispatched(GameSessionInventoryUpdated::class, function (GameSessionInventoryUpdated $event): bool {
+        $broadcast = $event->broadcastWith();
+
+        return $event->broadcastOn()[0]->name === 'game-session.'.$this->gameSession->id
+            && $broadcast['credits'] === -18999
+            && $broadcast['inventory']->pluck('id')->all() === [$this->sneakers->id];
+    });
+});
+
 test('a line item without a known variant is matched to an item by its title as the sprite key', function () {
     $hat = Item::create([
         'shop_id' => $this->shop->id,
-        'sprite_key' => 'Blue Hat',
+        'sprite_key' => 'blue_hat',
         'textureURL' => 'https://example.com/blue_hat.png',
         'atlasURL' => 'https://example.com/blue_hat.json',
     ]);
@@ -89,6 +110,8 @@ test('a line item without a known variant is matched to an item by its title as 
 });
 
 test('a retried order webhook does not record the order twice', function () {
+    Event::fake([GameSessionInventoryUpdated::class]);
+
     $payload = shopifyOrderPayload([
         'note_attributes' => [['name' => 'shop_session_id', 'value' => $this->shopSession->id]],
     ]);
@@ -97,10 +120,15 @@ test('a retried order webhook does not record the order twice', function () {
     $this->postJson(route('shopify.order_create'), $payload, shopifyWebhookHeaders($payload, 'shoes.myshopify.com'))->assertNoContent();
 
     expect(Order::query()->count())->toBe(1)
-        ->and($this->gameSession->inventory()->count())->toBe(1);
+        ->and($this->gameSession->inventory()->count())->toBe(1)
+        ->and($this->gameSession->fresh()->credits)->toBe(-18999);
+
+    Event::assertDispatchedTimes(GameSessionInventoryUpdated::class, 1);
 });
 
 test('an order without a game shop session is skipped', function () {
+    Event::fake([GameSessionInventoryUpdated::class]);
+
     $payload = shopifyOrderPayload();
 
     $this->postJson(route('shopify.order_create'), $payload, shopifyWebhookHeaders($payload, 'shoes.myshopify.com'))
@@ -108,9 +136,13 @@ test('an order without a game shop session is skipped', function () {
 
     expect(Order::query()->exists())->toBeFalse()
         ->and($this->gameSession->inventory()->exists())->toBeFalse();
+
+    Event::assertNotDispatched(GameSessionInventoryUpdated::class);
 });
 
 test('an order whose line item matches no item from the shop is skipped', function () {
+    Event::fake([GameSessionInventoryUpdated::class]);
+
     $payload = shopifyOrderPayload([
         'note_attributes' => [['name' => 'shop_session_id', 'value' => $this->shopSession->id]],
         'line_items' => [['variant_id' => 1, 'title' => 'Unknown Hat', 'quantity' => 1]],
@@ -122,6 +154,8 @@ test('an order whose line item matches no item from the shop is skipped', functi
     expect(Order::query()->exists())->toBeFalse()
         ->and($this->gameSession->inventory()->exists())->toBeFalse()
         ->and($this->gameSession->fresh()->credits)->toBe(GameSession::INITIAL_CREDITS);
+
+    Event::assertNotDispatched(GameSessionInventoryUpdated::class);
 });
 
 test('an order without line items is skipped', function () {
