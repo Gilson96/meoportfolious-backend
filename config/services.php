@@ -40,4 +40,11 @@ return [
         'secret' => env('SHOPIFY_OLD_SECRET'),
         'scopes' => 'read_products,write_products,read_customers,read_orders,read_fulfillments,read_script_tags,write_script_tags,read_shipping,read_themes,write_themes,read_price_rules,write_price_rules,read_metaobjects',
     ],
+
+    'bigcommerce' => [
+        'client_id' => env('BIGCOMMERCE_CLIENT_ID'),
+        'secret' => env('BIGCOMMERCE_SECRET'),
+        'redirect_uri' => env('BIGCOMMERCE_REDIRECT_URI'),
+        'webhook_secret' => env('BIGCOMMERCE_WEBHOOK_SECRET'),
+    ],
 ];
