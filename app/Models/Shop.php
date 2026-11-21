@@ -20,13 +20,17 @@ class Shop extends Model
 
     public function shopSessions(): HasMany
     {
-
         return $this->hasMany(ShopSession::class);
     }
 
     public function shopifyInstall(): HasOne
     {
         return $this->hasOne(ShopifyInstall::class);
+    }
+
+    public function bigCommerceInstall(): HasOne
+    {
+        return $this->hasOne(BigCommerceInstall::class);
     }
 
     protected function casts(): array
