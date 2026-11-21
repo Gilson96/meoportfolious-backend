@@ -2,12 +2,16 @@
 
 namespace App\Handlers\Shopify;
 
+use App\Events\GameSessionInventoryUpdated;
+use App\Models\GameSession;
 use App\Models\Item;
 use App\Models\Order;
 use App\Models\ShopifyInstall;
 use App\Models\ShopSession;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Throwable;
 
 class OrderCreated implements ShopifyWebhookHandlerInterface
 {
@@ -18,35 +22,55 @@ class OrderCreated implements ShopifyWebhookHandlerInterface
 
     public function handle(ShopifyInstall $install, array $payload): void
     {
+        $logContext = [
+            'shop_domain' => $install->shop_domain,
+            'shop_id' => $install->shop_id,
+            'external_order_id' => $payload['external_order_id'],
+            'shop_session_id' => $payload['shop_session_id'] ?? null,
+        ];
+
+        Log::info('Shopify order handler: started', $logContext);
+
         $shopSession = ShopSession::query()
             ->where('shop_id', $install->shop_id)
             ->find($payload['shop_session_id'] ?? null);
 
         if ($shopSession === null) {
             Log::info('Shopify order skipped: it has no shop session from this shop', [
-                'shop_domain' => $install->shop_domain,
-                'external_order_id' => $payload['external_order_id'],
+                ...$logContext,
             ]);
 
             return;
         }
 
-        $lineItemTitle = $payload['line_items'][0]['title'] ?? null;
-        $purchasedItem = $this->purchasedItem($install->shop_id, $lineItemTitle);
+        $logContext['game_session_id'] = $shopSession->game_session_id;
+
+        Log::info('Shopify order handler: shop session found', [
+            ...$logContext,
+            'shop_session_closed_at' => $shopSession->closed_at?->toIso8601String(),
+        ]);
+
+        $lineItemTitle = $payload['line_items'] ?? null;
+        $purchasedItem = $this->purchasedItem($install->shop_id, Str::slug($lineItemTitle, '_'));
 
         if ($purchasedItem === null) {
             Log::info('Shopify order skipped: its line item does not match an item from this shop', [
-                'shop_domain' => $install->shop_domain,
-                'external_order_id' => $payload['external_order_id'],
+                ...$logContext,
                 'line_item_title' => $lineItemTitle,
             ]);
 
             return;
         }
 
+        Log::info('Shopify order handler: line item matched an item', [
+            ...$logContext,
+            'line_item_title' => $lineItemTitle,
+            'item_id' => $purchasedItem->id,
+        ]);
+
         $amount = $this->castTotalPrice($payload['total_price']);
 
-        DB::transaction(function () use ($install, $shopSession, $payload, $amount, $purchasedItem): void {
+        $updatedGameSession = DB::transaction(function () use ($shopSession, $payload, $amount, $purchasedItem, $install, $logContext): ?GameSession {
             $order = Order::query()->firstOrCreate(
                 ['external_order_id' => $payload['external_order_id']],
                 [
@@ -59,14 +83,44 @@ class OrderCreated implements ShopifyWebhookHandlerInterface
             );
 
             if (! $order->wasRecentlyCreated) {
-                return;
+                Log::info('Shopify order skipped: it was already recorded (webhook retry)', [
+                    ...$logContext,
+                    'order_id' => $order->id,
+                ]);
+
+                return null;
             }
-            // add to inventory() syncWithoutDetaching, same as attach
-            // but safer, sees the item is already linked and skips it.
-            $shopSession->gameSession->inventory()->syncWithoutDetaching($purchasedItem);
-            $shopSession->gameSession->deductCredits($amount);
+
+            try {
+                // add to inventory() syncWithoutDetaching, same as attach
+                // but safer, sees the item is already linked and skips it.
+                $shopSession->gameSession->inventory()->syncWithoutDetaching($purchasedItem);
+                $shopSession->gameSession->deductCredits($amount);
+            } catch (Throwable $exception) {
+                Log::error('Shopify order handler: failed to add item to inventory or deduct credits', [
+                    ...$logContext,
+                    'order_id' => $order->id,
+                    'item_id' => $purchasedItem->id,
+                    'exception' => $exception->getMessage(),
+                ]);
+
+                throw $exception;
+            }
+
+            Log::info('Shopify order handler: order recorded, item added to inventory and credits deducted', [
+                ...$logContext,
+                'order_id' => $order->id,
+                'item_id' => $purchasedItem->id,
+                'credits_deducted' => $amount,
+                'credits_left' => $shopSession->gameSession->credits,
+            ]);
+
+            return $shopSession->gameSession;
         });
 
+        if ($updatedGameSession !== null) {
+            GameSessionInventoryUpdated::dispatch($shopSession->gameSession);
+        }
     }
 
     private function castTotalPrice(mixed $price): int
