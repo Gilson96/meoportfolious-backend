@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\BigCommerceController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\GameSessionController;
 use App\Http\Controllers\ItemController;
@@ -27,6 +28,11 @@ Route::prefix('shop-session')->controller(ShopSessionController::class)->group(f
 Route::prefix('shopify')->name('shopify.')->controller(ShopifyController::class)->group(function () {
     Route::post('/order_create', 'shopifyOrder')->name('order_create');
     Route::post('/app_uninstalled', 'appUninstall')->name('app_uninstalled');
+});
+
+Route::prefix('bigcommerce')->name('bigcommerce.')->controller(BigCommerceController::class)->group(function () {
+    Route::post('/order', 'orderWebhook')->name('order');
+    Route::post('/cart', 'linkCart')->name('cart');
 });
 
 Route::prefix('game-session')->controller(GameSessionController::class)->group(function () {
