@@ -11,6 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class ShopifyController extends Controller
@@ -150,17 +151,56 @@ class ShopifyController extends Controller
 
     public function shopifyOrder(Request $request): Response
     {
+        $logContext = [
+            'shop_domain' => $request->header('X-Shopify-Shop-Domain'),
+            'webhook_id' => $request->header('X-Shopify-Webhook-Id'),
+            'external_order_id' => (string) $request->input('id'),
+        ];
+
+        Log::info('Shopify order webhook: received', $logContext);
+
         if (! $this->hasValidWebhookSignature($request)) {
+            Log::warning('Shopify order webhook: rejected, invalid HMAC signature', $logContext);
+
             abort(403);
         }
 
         $install = ShopifyInstall::query()->where('shop_domain', $request->header('X-Shopify-Shop-Domain'))->first();
 
         if ($install === null) {
+            Log::warning('Shopify order webhook: rejected, no Shopify install for this shop domain', $logContext);
+
             abort(404);
         }
 
-        ProcessShopifyWebhookJob::dispatch($install, 'orders/create', $this->orderPayloadFrom($request));
+        Log::info('Shopify order webhook: where the shop session id was looked for', [
+            ...$logContext,
+            'note_attribute_names' => collect($request->input('note_attributes', []))->pluck('name')->all(),
+            'line_item_property_names' => collect($request->input('line_items', []))
+                ->flatMap(fn (array $lineItem): array => collect($lineItem['properties'] ?? [])->pluck('name')->all())
+                ->unique()
+                ->values()
+                ->all(),
+            'has_note' => filled($request->input('note')),
+            'source_name' => $request->input('source_name'),
+            'landing_site' => $request->input('landing_site'),
+        ]);
+
+        $payload = $this->orderPayloadFrom($request);
+
+        if ($payload['shop_session_id'] === null) {
+            Log::warning('Shopify order webhook: the order has no shop_session_id note attribute, so the handler will skip it', $logContext);
+        }
+
+        ProcessShopifyWebhookJob::dispatch($install, 'orders/create', $payload);
+
+        Log::info('Shopify order webhook: queued for processing', [
+            ...$logContext,
+            'shop_session_id' => $payload['shop_session_id'],
+            'line_items' => $payload['line_items'],
+            'total_price' => $payload['total_price'],
+            'queue_connection' => config('queue.default'),
+        ]);
 
         return response()->noContent();
     }
@@ -173,7 +213,7 @@ class ShopifyController extends Controller
             'created_at' => $request->input('created_at'),
             'total_price' => $request->input('total_price'),
             'shop_session_id' => collect($request->input('note_attributes', []))->firstWhere('name', 'shop_session_id')['value'] ?? null,
-            'line_items' => $request['line_items'][0]['title'],
+            'line_items' => $request->input('line_items.0.title'),
         ];
     }
 }
