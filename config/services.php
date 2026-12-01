@@ -47,4 +47,8 @@ return [
         'redirect_uri' => env('BIGCOMMERCE_REDIRECT_URI'),
         'webhook_secret' => env('BIGCOMMERCE_WEBHOOK_SECRET'),
     ],
+
+    'woocommerce' => [
+        'app_name' => env('WOOCOMMERCE_APP_NAME', 'MeoPortolious'),
+    ],
 ];
