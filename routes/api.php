@@ -7,6 +7,7 @@ use App\Http\Controllers\ItemController;
 use App\Http\Controllers\ShopController;
 use App\Http\Controllers\ShopifyController;
 use App\Http\Controllers\ShopSessionController;
+use App\Http\Controllers\WooCommerceController;
 use App\Http\Middleware\ResolveGameSession;
 use App\Http\Middleware\ResolveShopSession;
 use Illuminate\Support\Facades\Route;
@@ -28,11 +29,17 @@ Route::prefix('shop-session')->controller(ShopSessionController::class)->group(f
 Route::prefix('shopify')->name('shopify.')->controller(ShopifyController::class)->group(function () {
     Route::post('/order_create', 'shopifyOrder')->name('order_create');
     Route::post('/app_uninstalled', 'appUninstall')->name('app_uninstalled');
+    Route::post('/cart/buy', 'cartBuy')->name('cart-buy');
 });
 
 Route::prefix('bigcommerce')->name('bigcommerce.')->controller(BigCommerceController::class)->group(function () {
     Route::post('/order', 'orderWebhook')->name('order');
     Route::post('/cart', 'linkCart')->name('cart');
+});
+
+Route::prefix('woocommerce')->name('woocommerce.')->controller(WooCommerceController::class)->group(function () {
+    Route::post('/auth-callback', 'authCallback')->name('auth-callback');
+    Route::post('/order', 'orderWebhook')->name('order');
 });
 
 Route::prefix('game-session')->controller(GameSessionController::class)->group(function () {
