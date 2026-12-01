@@ -21,7 +21,10 @@ return [
 
     'allowed_origins' => ['http://localhost:5175'],
 
-    'allowed_origins_patterns' => ['#^https://store-[a-z0-9]+\.mybigcommerce\.com$#'],
+    'allowed_origins_patterns' => [
+        '#^https://store-[a-z0-9]+\.mybigcommerce\.com$#',
+        '#^https://[a-z0-9-]+\.myshopify\.com$#',
+    ],
 
     'allowed_headers' => ['*'],
 
