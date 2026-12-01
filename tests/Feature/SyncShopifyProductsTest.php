@@ -30,14 +30,20 @@ function productsPage(array $products): array
     return ['data' => ['products' => ['nodes' => $products]]];
 }
 
+function variantIdFor(string $title): string
+{
+    return (string) crc32($title.' variant');
+}
+
 /**
- * @return array{id: string, title: string, featuredMedia: array{image: array{url: string, width: int, height: int}}}
+ * @return array{id: string, title: string, variants: array{nodes: array<int, array{id: string}>}, featuredMedia: array{image: array{url: string, width: int, height: int}}}
  */
 function productWithImage(string $title, string $imageURL): array
 {
     return [
         'id' => 'gid://shopify/Product/'.crc32($title),
         'title' => $title,
+        'variants' => ['nodes' => [['id' => 'gid://shopify/ProductVariant/'.variantIdFor($title)]]],
         'featuredMedia' => ['image' => ['url' => $imageURL, 'width' => 128, 'height' => 96]],
     ];
 }
@@ -55,7 +61,8 @@ test('it creates an inactive item with a downloaded texture and a generated atla
     $item = Item::query()->sole();
 
     expect($item->shop_id)->toBe($this->shop->id)
-        ->and($item->sprite_key)->toBe('Red Hat')
+        ->and($item->sprite_key)->toBe('red_hat')
+        ->and($item->external_variant_id)->toBe(variantIdFor('Red Hat'))
         ->and($item->textureURL)->toBe('/meoportfolious-assets/Items/red_hat.png')
         ->and($item->atlasURL)->toBe('/meoportfolious-assets/Items/red_hat_atlas.json')
         ->and($item->active)->toBeFalse()
@@ -69,9 +76,9 @@ test('it creates an inactive item with a downloaded texture and a generated atla
         ]);
 });
 
-test('it leaves existing items untouched', function () {
+test('it leaves existing items untouched except for filling in a missing variant id', function () {
     $existingItem = $this->shop->items()->create([
-        'sprite_key' => 'Blue Outfit',
+        'sprite_key' => 'blue_outfit',
         'textureURL' => '/meoportfolious-assets/Items/player_blue.png',
         'atlasURL' => '/meoportfolious-assets/Items/player_blue_atlas.json',
         'active' => true,
@@ -85,14 +92,35 @@ test('it leaves existing items untouched', function () {
 
     $this->artisan('shopify:sync-products', ['--shopDomain' => 'clothes.myshopify.com'])->assertSuccessful();
 
-    expect(Item::query()->sole()->only(['id', 'textureURL', 'atlasURL', 'active']))->toBe([
+    expect(Item::query()->sole()->only(['id', 'external_variant_id', 'textureURL', 'atlasURL', 'active']))->toBe([
         'id' => $existingItem->id,
+        'external_variant_id' => variantIdFor('Blue Outfit'),
         'textureURL' => '/meoportfolious-assets/Items/player_blue.png',
         'atlasURL' => '/meoportfolious-assets/Items/player_blue_atlas.json',
         'active' => true,
     ]);
 
     Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'cdn.shopify.com'));
+});
+
+test('it does not change the variant id of an existing item that already has one', function () {
+    $this->shop->items()->create([
+        'external_variant_id' => '999',
+        'sprite_key' => 'blue_outfit',
+        'textureURL' => '/meoportfolious-assets/Items/player_blue.png',
+        'atlasURL' => '/meoportfolious-assets/Items/player_blue_atlas.json',
+        'active' => true,
+    ]);
+
+    Http::fake([
+        'clothes.myshopify.com/*' => Http::response(productsPage([
+            productWithImage('Blue Outfit', 'https://cdn.shopify.com/files/blue-outfit.png'),
+        ])),
+    ]);
+
+    $this->artisan('shopify:sync-products', ['--shopDomain' => 'clothes.myshopify.com'])->assertSuccessful();
+
+    expect(Item::query()->sole()->external_variant_id)->toBe('999');
 });
 
 test('it skips products without a featured image or whose image fails to download', function () {
