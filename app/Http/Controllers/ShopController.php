@@ -14,6 +14,6 @@ class ShopController extends Controller
 
     public function show(Shop $shop): Shop
     {
-        return $shop;
+        return $shop->load('items');
     }
 }
