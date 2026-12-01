@@ -37,7 +37,7 @@ class GameSessionInventoryUpdated implements ShouldBroadcastNow
     {
         return [
             'credits' => $this->game_session->credits,
-            'inventory' => $this->game_session->load('inventory')->inventory,
+            'inventory' => $this->game_session->load('inventory.shop')->inventory,
         ];
     }
 }
