@@ -1,0 +1,277 @@
+<?php
+
+use App\Events\GameSessionInventoryUpdated;
+use App\Models\GameSession;
+use App\Models\Item;
+use App\Models\Order;
+use App\Models\Shop;
+use App\Models\ShopifyInstall;
+use App\Models\ShopSession;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->shop = Shop::create(['config' => ['sprite_key' => 'clothes_shop']]);
+    ShopifyInstall::factory()->for($this->shop)->create([
+        'shop_domain' => 'clothes.myshopify.com',
+        'access_token' => 'shpat_secret',
+    ]);
+
+    $this->gameSession = GameSession::create(['credits' => 10000, 'expires_at' => now()->addHour()]);
+    $this->shopSession = ShopSession::create(['game_session_id' => $this->gameSession->id, 'shop_id' => $this->shop->id]);
+
+    $this->hat = cartBuyItem($this->shop, 'red_hat', '111');
+    $this->shirt = cartBuyItem($this->shop, 'blue_shirt', '222');
+
+    Http::fake([
+        'clothes.myshopify.com/*' => Http::response(['data' => ['nodes' => [
+            ['id' => 'gid://shopify/ProductVariant/111', 'price' => '19.99'],
+            ['id' => 'gid://shopify/ProductVariant/222', 'price' => '30.00'],
+        ]]]),
+    ]);
+});
+
+function cartBuyItem(Shop $shop, string $spriteKey, string $variantId, bool $active = true): Item
+{
+    return Item::create([
+        'shop_id' => $shop->id,
+        'external_variant_id' => $variantId,
+        'sprite_key' => $spriteKey,
+        'textureURL' => "https://example.com/{$spriteKey}.png",
+        'atlasURL' => "https://example.com/{$spriteKey}.json",
+        'active' => $active,
+    ]);
+}
+
+/**
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function cartBuyPayload(ShopSession $shopSession, array $overrides = []): array
+{
+    return [
+        'shop_session_id' => $shopSession->id,
+        'cart_id' => 'abc123',
+        'items' => [
+            ['variant_id' => '111', 'quantity' => 1],
+        ],
+        ...$overrides,
+    ];
+}
+
+test('a cart purchase adds the items to the inventory and deducts the prices fetched from shopify', function () {
+    Event::fake([GameSessionInventoryUpdated::class]);
+
+    $payload = cartBuyPayload($this->shopSession, [
+        'items' => [
+            ['variant_id' => '111', 'quantity' => 1],
+            ['variant_id' => 222, 'quantity' => 3],
+        ],
+    ]);
+
+    $this->postJson(route('shopify.cart-buy'), $payload)
+        ->assertOk()
+        ->assertExactJson([
+            'credits' => 10000 - 4999,
+            'purchased' => ['red_hat', 'blue_shirt'],
+        ]);
+
+    $order = Order::query()->sole();
+
+    expect($order->external_order_id)->toBe('cart-'.md5('abc123|'.$this->shopSession->id.'|111,222'))
+        ->and($order->shop_id)->toBe($this->shop->id)
+        ->and($order->game_session_id)->toBe($this->gameSession->id)
+        ->and($order->shop_session_id)->toBe($this->shopSession->id)
+        ->and($order->total)->toBe(4999)
+        ->and($order->payload['cart_id'])->toBe('abc123')
+        ->and($this->gameSession->inventory()->pluck('items.id')->sort()->values()->all())->toBe([$this->hat->id, $this->shirt->id])
+        ->and($this->gameSession->fresh()->credits)->toBe(10000 - 4999);
+
+    Event::assertDispatchedTimes(GameSessionInventoryUpdated::class, 1);
+
+    Http::assertSent(fn (Request $request) => $request->url() === 'https://clothes.myshopify.com/admin/api/2026-10/graphql.json'
+        && $request->hasHeader('X-Shopify-Access-Token', 'shpat_secret')
+        && $request['variables']['ids'] === ['gid://shopify/ProductVariant/111', 'gid://shopify/ProductVariant/222']);
+});
+
+test('the quantity does not change the amount charged', function () {
+    $payload = cartBuyPayload($this->shopSession, [
+        'items' => [['variant_id' => '111', 'quantity' => 5]],
+    ]);
+
+    $this->postJson(route('shopify.cart-buy'), $payload)
+        ->assertOk()
+        ->assertJson(['credits' => 10000 - 1999]);
+});
+
+test('items the game session already owns are skipped and not charged', function () {
+    $this->gameSession->inventory()->attach($this->hat);
+
+    $payload = cartBuyPayload($this->shopSession, [
+        'items' => [
+            ['variant_id' => '111', 'quantity' => 1],
+            ['variant_id' => '222', 'quantity' => 1],
+        ],
+    ]);
+
+    $this->postJson(route('shopify.cart-buy'), $payload)
+        ->assertOk()
+        ->assertExactJson([
+            'credits' => 10000 - 3000,
+            'purchased' => ['blue_shirt'],
+        ]);
+
+    expect(Order::query()->sole()->total)->toBe(3000);
+});
+
+test('a cart with only owned items is rejected', function () {
+    Event::fake([GameSessionInventoryUpdated::class]);
+
+    $this->gameSession->inventory()->attach($this->hat);
+
+    $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession))
+        ->assertUnprocessable()
+        ->assertJson(['message' => 'You already own these items.']);
+
+    expect(Order::query()->exists())->toBeFalse()
+        ->and($this->gameSession->fresh()->credits)->toBe(10000);
+
+    Event::assertNotDispatched(GameSessionInventoryUpdated::class);
+});
+
+test('a cart purchase is rejected when the game session does not have enough credits', function () {
+    Event::fake([GameSessionInventoryUpdated::class]);
+
+    $this->gameSession->update(['credits' => 1998]);
+
+    $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession))
+        ->assertUnprocessable()
+        ->assertJson(['message' => 'Not enough credits.']);
+
+    expect(Order::query()->exists())->toBeFalse()
+        ->and($this->gameSession->inventory()->exists())->toBeFalse()
+        ->and($this->gameSession->fresh()->credits)->toBe(1998);
+
+    Event::assertNotDispatched(GameSessionInventoryUpdated::class);
+});
+
+test('a cart with an unknown variant is rejected', function () {
+    $payload = cartBuyPayload($this->shopSession, [
+        'items' => [
+            ['variant_id' => '111', 'quantity' => 1],
+            ['variant_id' => '999', 'quantity' => 1],
+        ],
+    ]);
+
+    $this->postJson(route('shopify.cart-buy'), $payload)
+        ->assertUnprocessable()
+        ->assertJson(['message' => 'One or more items in the cart are not available.']);
+
+    expect(Order::query()->exists())->toBeFalse();
+});
+
+test('a cart with an inactive item or an item from another shop is rejected', function () {
+    cartBuyItem($this->shop, 'green_scarf', '333', active: false);
+    $otherShop = Shop::create(['config' => ['sprite_key' => 'hats_shop']]);
+    cartBuyItem($otherShop, 'other_hat', '444');
+
+    foreach (['333', '444'] as $variantId) {
+        $payload = cartBuyPayload($this->shopSession, ['items' => [['variant_id' => $variantId, 'quantity' => 1]]]);
+
+        $this->postJson(route('shopify.cart-buy'), $payload)->assertUnprocessable();
+    }
+
+    expect(Order::query()->exists())->toBeFalse();
+});
+
+test('a cart purchase fails without charging when shopify does not return the price', function () {
+    cartBuyItem($this->shop, 'green_scarf', '555');
+
+    $payload = cartBuyPayload($this->shopSession, ['items' => [['variant_id' => '555', 'quantity' => 1]]]);
+
+    $this->postJson(route('shopify.cart-buy'), $payload)->assertStatus(502);
+
+    expect(Order::query()->exists())->toBeFalse()
+        ->and($this->gameSession->fresh()->credits)->toBe(10000);
+});
+
+test('a repeated cart id does not record the purchase or charge twice', function () {
+    Event::fake([GameSessionInventoryUpdated::class]);
+
+    $payload = cartBuyPayload($this->shopSession);
+
+    $this->postJson(route('shopify.cart-buy'), $payload)->assertOk();
+    $this->postJson(route('shopify.cart-buy'), $payload)
+        ->assertOk()
+        ->assertExactJson([
+            'credits' => 10000 - 1999,
+            'purchased' => ['red_hat'],
+        ]);
+
+    expect(Order::query()->count())->toBe(1)
+        ->and($this->gameSession->inventory()->count())->toBe(1)
+        ->and($this->gameSession->fresh()->credits)->toBe(10000 - 1999);
+
+    Event::assertDispatchedTimes(GameSessionInventoryUpdated::class, 1);
+});
+
+test('the same cart token can buy different items later in the same shop session', function () {
+    $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession))->assertOk();
+
+    $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession, [
+        'items' => [['variant_id' => '222', 'quantity' => 1]],
+    ]))
+        ->assertOk()
+        ->assertExactJson([
+            'credits' => 10000 - 1999 - 3000,
+            'purchased' => ['blue_shirt'],
+        ]);
+
+    expect(Order::query()->count())->toBe(2)
+        ->and($this->gameSession->inventory()->count())->toBe(2);
+});
+
+test('a closed shop session cannot buy', function () {
+    $this->shopSession->update(['closed_at' => now()]);
+
+    $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession))->assertNotFound();
+
+    expect(Order::query()->exists())->toBeFalse();
+});
+
+test('a shop session of an expired game session cannot buy', function () {
+    $this->gameSession->update(['expires_at' => now()->subMinute()]);
+
+    $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession))->assertNotFound();
+
+    expect(Order::query()->exists())->toBeFalse();
+});
+
+test('an unknown shop session cannot buy', function () {
+    $payload = cartBuyPayload($this->shopSession, ['shop_session_id' => fake()->uuid()]);
+
+    $this->postJson(route('shopify.cart-buy'), $payload)->assertNotFound();
+});
+
+test('a cart purchase is validated', function (array $overrides, string $invalidField) {
+    $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession, $overrides))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors($invalidField);
+
+    expect(Order::query()->exists())->toBeFalse();
+})->with([
+    'missing shop session id' => [['shop_session_id' => null], 'shop_session_id'],
+    'shop session id that is not a uuid' => [['shop_session_id' => 'nope'], 'shop_session_id'],
+    'missing cart id' => [['cart_id' => null], 'cart_id'],
+    'cart id that is too long' => [['cart_id' => str_repeat('a', 256)], 'cart_id'],
+    'missing items' => [['items' => null], 'items'],
+    'empty items' => [['items' => []], 'items'],
+    'too many items' => [['items' => array_fill(0, 21, ['variant_id' => '111', 'quantity' => 1])], 'items'],
+    'missing variant id' => [['items' => [['quantity' => 1]]], 'items.0.variant_id'],
+    'variant id that is not numeric' => [['items' => [['variant_id' => 'abc', 'quantity' => 1]]], 'items.0.variant_id'],
+    'quantity below one' => [['items' => [['variant_id' => '111', 'quantity' => 0]]], 'items.0.quantity'],
+]);
