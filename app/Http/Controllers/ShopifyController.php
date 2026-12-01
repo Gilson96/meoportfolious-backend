@@ -2,14 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\GameSessionInventoryUpdated;
 use App\Http\Controllers\Concerns\VerifiesShopifyWebhooks;
 use App\Jobs\ProcessShopifyWebhookJob;
+use App\Models\Item;
+use App\Models\Order;
 use App\Models\Shop;
 use App\Models\ShopifyInstall;
+use App\Models\ShopSession;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -18,7 +25,7 @@ class ShopifyController extends Controller
 {
     use VerifiesShopifyWebhooks;
 
-    public const STATE_SESSION_KEY = 'shopify_oauth_state';
+    public const STATE_CACHE_PREFIX = 'shopify_oauth_state:';
 
     public function getAuth(Request $request): RedirectResponse|View
     {
@@ -37,7 +44,7 @@ class ShopifyController extends Controller
         }
 
         $state = Str::random(40);
-        $request->session()->put(self::STATE_SESSION_KEY, $state);
+        Cache::put(self::STATE_CACHE_PREFIX.$state, $shopDomain, now()->addMinutes(10));
 
         return redirect('https://'.$shopDomain.'/admin/oauth/authorize?'.http_build_query([
             'client_id' => config('services.shopify.client_id'),
@@ -50,12 +57,11 @@ class ShopifyController extends Controller
     public function authRedirect(Request $request, ShopifyActionsController $shopifyActions): RedirectResponse
     {
         $shopDomain = $request->query('shop');
-        $expectedState = $request->session()->pull(self::STATE_SESSION_KEY);
+        $expectedShopDomain = Cache::pull(self::STATE_CACHE_PREFIX.$request->query('state', ''));
 
         if (! $this->isValidShopDomain($shopDomain)
             || ! $this->checkHMAC($request)
-            || ! is_string($expectedState)
-            || ! hash_equals($expectedState, (string) $request->query('state', ''))) {
+            || $expectedShopDomain !== $shopDomain) {
             abort(403);
         }
 
@@ -86,6 +92,15 @@ class ShopifyController extends Controller
 
     protected function findShopForDomain(string $shopDomain): ?Shop
     {
+        $shopByLink = Shop::query()
+            ->where('config->shop_link', 'https://'.$shopDomain.'/')
+            ->orderBy('id')
+            ->first();
+
+        if ($shopByLink !== null) {
+            return $shopByLink;
+        }
+
         $shopName = Str::before(Str::before($shopDomain, '.'), '-');
 
         return Shop::query()
@@ -203,6 +218,119 @@ class ShopifyController extends Controller
         ]);
 
         return response()->noContent();
+    }
+
+    public function cartBuy(Request $request, ShopifyActionsController $shopifyActions): JsonResponse
+    {
+        $validated = $request->validate([
+            'shop_session_id' => ['required', 'uuid'],
+            'cart_id' => ['required', 'string', 'max:255'],
+            'items' => ['required', 'array', 'min:1', 'max:20'],
+            'items.*.variant_id' => ['required', 'regex:/^\d+$/'],
+            'items.*.quantity' => ['required', 'integer', 'min:1'],
+        ]);
+
+        $shopSession = ShopSession::query()
+            ->with('gameSession')
+            ->whereNull('closed_at')
+            ->findOrFail($validated['shop_session_id']);
+        $gameSession = $shopSession->gameSession;
+
+        abort_if($gameSession->hasExpired(), 404);
+
+        $variantIds = collect($validated['items'])->pluck('variant_id')->map(fn ($variantId) => (string) $variantId)->unique()->sort()->values();
+
+        $externalOrderId = 'cart-'.md5($validated['cart_id'].'|'.$shopSession->id.'|'.$variantIds->implode(','));
+        $existingOrder = Order::query()->where('external_order_id', $externalOrderId)->first();
+
+        if ($existingOrder !== null) {
+            return response()->json([
+                'credits' => $gameSession->credits,
+                'purchased' => $existingOrder->payload['purchased'] ?? [],
+            ]);
+        }
+
+        $items = Item::query()
+            ->where('shop_id', $shopSession->shop_id)
+            ->where('active', true)
+            ->whereIn('external_variant_id', $variantIds)
+            ->orderBy('id')
+            ->get();
+
+        if ($items->count() !== $variantIds->count()) {
+            abort(422, 'One or more items in the cart are not available.');
+        }
+
+        $ownedItemIds = $gameSession->inventory()->pluck('items.id');
+        $itemsToBuy = $items->reject(fn (Item $item): bool => $ownedItemIds->contains($item->id));
+
+        if ($itemsToBuy->isEmpty()) {
+            abort(422, 'You already own these items.');
+        }
+
+        $install = ShopifyInstall::query()->where('shop_id', $shopSession->shop_id)->firstOrFail();
+
+        $data = $shopifyActions->graphQLRequestSetup($install->shop_domain, <<<'GRAPHQL'
+            query GetVariantPrices($ids: [ID!]!) {
+                nodes(ids: $ids) {
+                    ... on ProductVariant {
+                        id
+                        price
+                    }
+                }
+            }
+            GRAPHQL, [
+            'ids' => $itemsToBuy->map(fn (Item $item): string => 'gid://shopify/ProductVariant/'.$item->external_variant_id)->values()->all(),
+        ]);
+
+        $prices = collect(data_get($data, 'nodes', []))
+            ->filter()
+            ->mapWithKeys(fn (array $variant): array => [Str::afterLast($variant['id'], '/') => $variant['price']]);
+
+        if ($itemsToBuy->contains(fn (Item $item): bool => ! $prices->has($item->external_variant_id))) {
+            abort(502, 'Could not get the prices from Shopify.');
+        }
+
+        $total = $itemsToBuy->sum(fn (Item $item): int => (int) round((float) $prices[$item->external_variant_id] * 100));
+
+        if ($gameSession->credits < $total) {
+            abort(422, 'Not enough credits.');
+        }
+
+        $purchased = $itemsToBuy->pluck('sprite_key')->values()->all();
+
+        $order = DB::transaction(function () use ($externalOrderId, $shopSession, $gameSession, $total, $validated, $purchased, $itemsToBuy): Order {
+            $order = Order::query()->firstOrCreate(
+                ['external_order_id' => $externalOrderId],
+                [
+                    'shop_id' => $shopSession->shop_id,
+                    'game_session_id' => $gameSession->id,
+                    'shop_session_id' => $shopSession->id,
+                    'total' => $total,
+                    'payload' => [
+                        'cart_id' => $validated['cart_id'],
+                        'items' => $validated['items'],
+                        'purchased' => $purchased,
+                    ],
+                ],
+            );
+
+            if ($order->wasRecentlyCreated) {
+                $gameSession->inventory()->syncWithoutDetaching($itemsToBuy->pluck('id'));
+                $gameSession->deductCredits($total);
+            }
+
+            return $order;
+        });
+
+        if ($order->wasRecentlyCreated) {
+            GameSessionInventoryUpdated::dispatch($gameSession);
+        }
+
+        return response()->json([
+            'credits' => $gameSession->fresh()->credits,
+            'purchased' => $order->payload['purchased'],
+        ]);
     }
 
     private function orderPayloadFrom(Request $request): array
