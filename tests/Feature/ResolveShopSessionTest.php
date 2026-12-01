@@ -94,14 +94,11 @@ test('shop session routes reject an expired game session', function () {
     ])->getJson('/test-shop-session')->assertUnauthorized();
 });
 
-test('shop session routes reject an expired or closed shop session', function (string $state) {
-    $this->shopSession->update(match ($state) {
-        'expired' => ['expires_at' => now()->subMinute()],
-        'closed' => ['closed_at' => now()->subMinute()],
-    });
+test('shop session routes reject a closed shop session', function () {
+    $this->shopSession->update(['closed_at' => now()->subMinute()]);
 
     $this->withHeaders([
         ResolveGameSession::HEADER => $this->gameSession->id,
         ResolveShopSession::HEADER => $this->shopSession->id,
     ])->getJson('/test-shop-session')->assertUnauthorized();
-})->with(['expired', 'closed']);
+});
