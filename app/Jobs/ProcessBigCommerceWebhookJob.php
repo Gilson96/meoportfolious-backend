@@ -2,7 +2,7 @@
 
 namespace App\Jobs;
 
-use App\Jobs\Handlers\OrderPaid;
+use App\Handlers\BigCommerce\OrderPaid as BigCommerceOrderPaid;
 use App\Models\BigCommerceInstall;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -43,7 +43,7 @@ class ProcessBigCommerceWebhookJob implements ShouldQueue
         }
 
         $handleWebhookByScope = match ($this->scope) {
-            'store/order/created', 'store/order/statusUpdated' => OrderPaid::class,
+            'store/order/created', 'store/order/statusUpdated' => BigCommerceOrderPaid::class,
             default => throw new RuntimeException("No handler for scope: {$this->scope}")
         };
 
