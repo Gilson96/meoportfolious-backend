@@ -47,21 +47,29 @@ class SyncShopifyProducts extends Command
     }
 
     /**
-     * Creates an inactive item for every product the shop does not have an item for yet.
+     * Creates an inactive item for every product the shop does not have an item for yet,
+     * and fills in the variant id of existing items that do not have one.
      *
-     * @param  array<int, array{id: string, title: string, featuredMedia: array{image?: array{url: string, width: int, height: int}}|null}>  $products
+     * @param  array<int, array{id: string, title: string, variants?: array{nodes: array<int, array{id: string}>}, featuredMedia: array{image?: array{url: string, width: int, height: int}}|null}>  $products
      */
     private function syncItems(int $shopId, array $products): int
     {
         $createdCount = 0;
 
         foreach ($products as $product) {
-            $itemExists = Item::query()
-                ->where('shop_id', '=', $shopId)
-                ->where('sprite_key', '=', $product['title'])
-                ->exists();
+            $assetName = Str::slug($product['title'], '_');
+            $variantId = $this->variantId($product);
 
-            if ($itemExists) {
+            $item = Item::query()
+                ->where('shop_id', '=', $shopId)
+                ->where('sprite_key', '=', $assetName)
+                ->first();
+
+            if ($item !== null) {
+                if ($item->external_variant_id === null && $variantId !== null) {
+                    $item->update(['external_variant_id' => $variantId]);
+                }
+
                 continue;
             }
 
@@ -73,7 +81,6 @@ class SyncShopifyProducts extends Command
                 continue;
             }
 
-            $assetName = Str::slug($product['title'], '_');
             $textureURL = $this->downloadTexture($image['url'], $assetName);
 
             if ($textureURL === null) {
@@ -84,6 +91,7 @@ class SyncShopifyProducts extends Command
 
             Item::create([
                 'shop_id' => $shopId,
+                'external_variant_id' => $variantId,
                 'sprite_key' => $assetName,
                 'textureURL' => $textureURL,
                 'atlasURL' => $this->createAtlasJson($assetName, $image['width'], $image['height']),
@@ -94,6 +102,16 @@ class SyncShopifyProducts extends Command
         }
 
         return $createdCount;
+    }
+
+    /**
+     * The numeric id of the product's first variant, taken from its Shopify gid.
+     */
+    private function variantId(array $product): ?string
+    {
+        $gid = data_get($product, 'variants.nodes.0.id');
+
+        return $gid === null ? null : Str::afterLast($gid, '/');
     }
 
     private function downloadTexture(string $imageURL, string $assetName): ?string
