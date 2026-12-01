@@ -33,7 +33,7 @@ class BigCommerceController extends Controller
 
         if ($shop !== null) {
             $install->shop()->associate($shop)->save();
-            $shop->config = [...$shop->config, 'shop_link' => $install->storeUrl()];
+            $shop->config = [...$shop->config, 'shop_link' => $bigCommerceActions->getStorefrontUrl($install) ?? $install->storeUrl()];
             $shop->save();
 
             $bigCommerceActions->setupWebhooks($install, deleteFirst: true);
