@@ -4,6 +4,7 @@ use App\Http\Controllers\ShopifyController;
 use App\Models\Shop;
 use App\Models\ShopifyInstall;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
@@ -44,47 +45,10 @@ test('install redirects to the shop authorize page with a state nonce', function
     expect($query)
         ->toHaveKeys(['client_id', 'scope', 'redirect_uri', 'state'])
         ->and($query['client_id'])->toBe('test-client-id')
-        ->and($query['state'])->toBe(session(ShopifyController::STATE_SESSION_KEY));
+        ->and(Cache::get(ShopifyController::STATE_CACHE_PREFIX.$query['state']))->toBe('example-store.myshopify.com');
 });
 
-test('install shows the top product on the welcome page when the shop is already installed', function () {
-    $shop = Shop::create(['config' => ['sprite_key' => 'shoes_shop']]);
-    ShopifyInstall::factory()->for($shop)->create(['shop_domain' => 'shoes.myshopify.com']);
-
-    Http::fake([
-        'shoes.myshopify.com/*' => Http::response(['data' => ['products' => ['edges' => [
-            ['node' => ['id' => 'gid://shopify/Product/123', 'title' => 'Red Sneakers']],
-        ]]]]),
-    ]);
-
-    $this->get('/shopify/auth?'.http_build_query(signShopifyParams([
-        'shop' => 'shoes.myshopify.com',
-        'timestamp' => '1700000000',
-    ])))
-        ->assertOk()
-        ->assertViewIs('welcome')
-        ->assertViewHas('product', ['id' => 'gid://shopify/Product/123', 'title' => 'Red Sneakers'])
-        ->assertSee('Red Sneakers');
-});
-
-test('install shows the welcome page without a product when the store has none', function () {
-    $shop = Shop::create(['config' => ['sprite_key' => 'shoes_shop']]);
-    ShopifyInstall::factory()->for($shop)->create(['shop_domain' => 'shoes.myshopify.com']);
-
-    Http::fake([
-        'shoes.myshopify.com/*' => Http::response(['data' => ['products' => ['edges' => []]]]),
-    ]);
-
-    $this->get('/shopify/auth?'.http_build_query(signShopifyParams([
-        'shop' => 'shoes.myshopify.com',
-        'timestamp' => '1700000000',
-    ])))
-        ->assertOk()
-        ->assertViewHas('product', null)
-        ->assertSee('No products found in shoes.myshopify.com.');
-});
-
-test('install shows the welcome page without calling shopify when the install has no shop', function () {
+test('install shows the welcome page when the shop is already installed', function () {
     ShopifyInstall::factory()->create(['shop_domain' => 'shoes.myshopify.com']);
 
     Http::fake();
@@ -94,7 +58,9 @@ test('install shows the welcome page without calling shopify when the install ha
         'timestamp' => '1700000000',
     ])))
         ->assertOk()
-        ->assertViewHas('product', null);
+        ->assertViewIs('welcome')
+        ->assertViewHas('shopDomain', 'shoes.myshopify.com')
+        ->assertSee('shoes.myshopify.com');
 
     Http::assertNothingSent();
 });
@@ -121,7 +87,7 @@ test('callback exchanges the code and stores the install with an encrypted token
         ]),
     ]);
 
-    $this->withSession([ShopifyController::STATE_SESSION_KEY => 'expected-state']);
+    Cache::put(ShopifyController::STATE_CACHE_PREFIX.'expected-state', 'example-store.myshopify.com');
 
     $this->get('/shopify/auth-redirect?'.http_build_query(signShopifyParams([
         'shop' => 'example-store.myshopify.com',
@@ -156,7 +122,7 @@ test('callback associates the install with the shop whose sprite key matches the
         'shop_link' => 'https://old-store.myshopify.com/',
     ]]);
 
-    $this->withSession([ShopifyController::STATE_SESSION_KEY => 'expected-state']);
+    Cache::put(ShopifyController::STATE_CACHE_PREFIX.'expected-state', 'clothes-7kwlamyy.myshopify.com');
 
     $this->get('/shopify/auth-redirect?'.http_build_query(signShopifyParams([
         'shop' => 'clothes-7kwlamyy.myshopify.com',
@@ -185,7 +151,7 @@ test('callback sets the shop link when the matched shop has none', function () {
 
     $clothesShop = Shop::create(['config' => ['sprite_key' => 'clothes_shop']]);
 
-    $this->withSession([ShopifyController::STATE_SESSION_KEY => 'expected-state']);
+    Cache::put(ShopifyController::STATE_CACHE_PREFIX.'expected-state', 'clothes-7kwlamyy.myshopify.com');
 
     $this->get('/shopify/auth-redirect?'.http_build_query(signShopifyParams([
         'shop' => 'clothes-7kwlamyy.myshopify.com',
@@ -207,7 +173,7 @@ test('callback leaves the install unassociated when no shop matches the domain',
 
     Shop::create(['config' => ['sprite_key' => 'clothes_shop']]);
 
-    $this->withSession([ShopifyController::STATE_SESSION_KEY => 'expected-state']);
+    Cache::put(ShopifyController::STATE_CACHE_PREFIX.'expected-state', 'example-store.myshopify.com');
 
     $this->get('/shopify/auth-redirect?'.http_build_query(signShopifyParams([
         'shop' => 'example-store.myshopify.com',
@@ -222,7 +188,7 @@ test('callback leaves the install unassociated when no shop matches the domain',
 test('callback rejects a mismatched state and stores nothing', function () {
     Http::fake();
 
-    $this->withSession([ShopifyController::STATE_SESSION_KEY => 'expected-state']);
+    Cache::put(ShopifyController::STATE_CACHE_PREFIX.'expected-state', 'example-store.myshopify.com');
 
     $this->get('/shopify/auth-redirect?'.http_build_query(signShopifyParams([
         'shop' => 'example-store.myshopify.com',
@@ -233,4 +199,29 @@ test('callback rejects a mismatched state and stores nothing', function () {
 
     Http::assertNothingSent();
     expect(ShopifyInstall::count())->toBe(0);
+});
+
+test('callback associates the install with the shop whose shop link matches the domain', function () {
+    Http::fake([
+        'b1rjj1-wi.myshopify.com/admin/oauth/access_token' => Http::response([
+            'access_token' => 'shpat_plaintext_token',
+            'scope' => 'read_products',
+        ]),
+    ]);
+
+    $clothesShop = Shop::create(['config' => [
+        'sprite_key' => 'clothes_shop',
+        'shop_link' => 'https://b1rjj1-wi.myshopify.com/',
+    ]]);
+
+    Cache::put(ShopifyController::STATE_CACHE_PREFIX.'expected-state', 'b1rjj1-wi.myshopify.com');
+
+    $this->get('/shopify/auth-redirect?'.http_build_query(signShopifyParams([
+        'shop' => 'b1rjj1-wi.myshopify.com',
+        'code' => 'auth-code',
+        'state' => 'expected-state',
+        'timestamp' => '1700000000',
+    ])))->assertRedirect();
+
+    expect(ShopifyInstall::where('shop_domain', 'b1rjj1-wi.myshopify.com')->sole()->shop_id)->toBe($clothesShop->id);
 });
