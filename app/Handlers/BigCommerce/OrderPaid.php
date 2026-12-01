@@ -44,7 +44,7 @@ class OrderPaid
 
         $shopSession = ShopSession::query()
             ->where('shop_id', $install->shop_id)
-            ->where('external_cart_id', $order_id ?? null)
+            ->where('external_cart_id', $order['cart_id'] ?? null)
             ->orderByDesc('created_at')
             ->first();
 
@@ -77,7 +77,7 @@ class OrderPaid
 
         $amount = $this->castTotalPrice($order['total_inc_tax']);
 
-        $updateGameSession = DB::transaction(function () use ($install, $order, $shopSession, $purchasedItem, $amount, $logContext): ?GameSession {
+        $updateGameSession = DB::transaction(function () use ($install, $order, $shopSession, $purchasedItem, $amount, $productName, $logContext): ?GameSession {
 
             $savedOrder = Order::query()->firstOrCreate(
                 ['external_order_id' => $install->store_hash.':'.$order['id']],
@@ -85,12 +85,13 @@ class OrderPaid
                     'shop_id' => $install->shop_id,
                     'game_session_id' => $shopSession->game_session_id,
                     'shop_session_id' => $shopSession->id,
-                    'total' => [
+                    'total' => $amount,
+                    'payload' => [
                         'order_id' => $order['id'],
                         'status_id' => $order['status_id'],
-                        'cart_id' => $order['cart_id'],
-                        'total_inc_text' => $order['total_inc_text'],
-                        'product_name' => $order['product_name'],
+                        'cart_id' => $order['cart_id'] ?? null,
+                        'total_inc_tax' => $order['total_inc_tax'],
+                        'product_name' => $productName,
                     ],
                 ],
             );
