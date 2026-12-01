@@ -158,6 +158,11 @@ class ShopifyActionsController extends Controller
                     nodes {
                         id
                         title
+                        variants(first: 1) {
+                            nodes {
+                                id
+                            }
+                        }
                         featuredMedia {
                             ... on MediaImage {
                                 image {
