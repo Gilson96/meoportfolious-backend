@@ -80,6 +80,13 @@ class BigCommerceActionsController extends Controller
         }
     }
 
+    public function getStorefrontUrl(BigCommerceInstall $install): ?string
+    {
+        $url = data_get($this->apiRequest($install, 'GET', '/v3/channels/1/site'), 'data.url');
+
+        return $url === null ? null : rtrim($url, '/').'/';
+    }
+
     public function getOrder(BigCommerceInstall $install, int $orderId): ?array
     {
         return $this->apiRequest($install, 'GET', '/v2/orders/'.$orderId);
