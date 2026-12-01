@@ -6,11 +6,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * The create_orders_table migration gained payload, the timestamps and the unique
-     * external_order_id after it had already run on some databases. Add whatever is missing;
-     * on a database created from the current migration this does nothing.
-     */
     public function up(): void
     {
         $missingPayload = ! Schema::hasColumn('orders', 'payload');
@@ -33,10 +28,6 @@ return new class extends Migration
         });
     }
 
-    /**
-     * Nothing to reverse: where this added the columns they now belong to the table as
-     * create_orders_table defines it, and on any other database it changed nothing.
-     */
     public function down(): void
     {
         //
