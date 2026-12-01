@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\GameSession;
 use App\Models\Item;
+use Illuminate\Http\Request;
 
 class GameSessionController extends Controller
 {
@@ -28,7 +29,17 @@ class GameSessionController extends Controller
 
     public function show(GameSession $game_session): GameSession
     {
-        return $game_session->load('inventory');
+        return $game_session->load('inventory.shop');
     }
 
+    public function update(Request $request, GameSession $game_session): GameSession
+    {
+        $validated = $request->validate([
+            'credits' => ['required', 'integer', 'min:0', 'max:'.$game_session->credits],
+        ]);
+
+        $game_session->deductCredits($validated['credits']);
+
+        return $game_session->refresh();
+    }
 }
