@@ -30,8 +30,8 @@ class ShopSeeder extends Seeder
                 'textureURL' => '/meoportfolious-assets/Items/clothes_shop.png',
                 'atlasURL' => '/meoportfolious-assets/Items/clothes_shop_atlas.json',
                 'provider' => 'shopify',
-                'shop_link' => 'https://gilson-store-owrd5zo6.myshopify.com/',
-                'password' => 'rtsia',
+                'shop_link' => 'https://b1rjj1-wi.myshopify.com/',
+                'password' => 'lunaus',
                 'position' => ['x' => 180, 'y' => 150],
             ],
         ]);
@@ -47,19 +47,40 @@ class ShopSeeder extends Seeder
             'active' => true,
         ]);
 
+        $outfitSlugs = [
+            'casual_hoodie_set',
+            'summer_dress_set',
+            'winter_coat_set',
+            'sporty_tracksuit_set',
+            'formal_suit_set',
+            'denim_set',
+            'rain_gear_set',
+            'festival_set',
+        ];
+
+        foreach ($outfitSlugs as $outfitSlug) {
+            $clothesShop->items()->create([
+                'external_variant_id' => null,
+                'sprite_key' => $outfitSlug,
+                'textureURL' => "/meoportfolious-assets/assets/player/outfits/{$outfitSlug}.png",
+                'atlasURL' => "/meoportfolious-assets/assets/player/outfits/{$outfitSlug}.json",
+                'active' => true,
+            ]);
+        }
+
         Shop::create([
             'config' => [
-                'sprite_key' => 'pizza_shop',
-                'textureURL' => '/meoportfolious-assets/Items/pizza_shop.png',
-                'atlasURL' => '/meoportfolious-assets/pizza_shop_atlas.json',
-                'provider' => 'react',
-                'shop_link' => 'https://mernfoods.netlify.app/',
+                'sprite_key' => 'arcade_shop',
+                'textureURL' => '/meoportfolious-assets/Items/arcade_shop.png',
+                'atlasURL' => '/meoportfolious-assets/Items/arcade_shop_atlas.json',
+                'provider' => 'woocommerce',
+                'shop_link' => null,
                 'password' => null,
                 'position' => ['x' => 840, 'y' => 200],
             ],
         ]);
 
-        Shop::create([
+        $petShop = Shop::create([
             'config' => [
                 'sprite_key' => 'pet_shop',
                 'textureURL' => '/meoportfolious-assets/Items/pet_shop.png',
@@ -69,6 +90,16 @@ class ShopSeeder extends Seeder
                 'password' => null,
                 'position' => ['x' => 550, 'y' => 450],
             ],
+        ]);
+
+        // Its sprite_key is the slug of the BigCommerce product name: the order handler matches on it.
+        $petShop->items()->create([
+            'external_variant_id' => null,
+            'sprite_key' => 'golden_retriever',
+            'textureURL' => '/meoportfolious-assets/Items/golden_retriever.png',
+            'atlasURL' => '/meoportfolious-assets/Items/golden_retriever_atlas.json',
+            'active' => true,
+            'type' => 'pet',
         ]);
     }
 }
