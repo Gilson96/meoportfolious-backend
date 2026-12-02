@@ -1,0 +1,128 @@
+<div class="cozy">
+  <div class="cozy__banner">
+    <img src="{{ 'cozy-banner.png' | asset_url }}" alt="Cozy Threads" class="cozy__pixel">
+    <a href="{{ section.settings.shirts_url }}" class="cozy__hit" style="left: 27.7%; top: 11%; width: 8.6%; height: 14%;" aria-label="Shirts"></a>
+    <a href="{{ section.settings.hoodies_url }}" class="cozy__hit" style="left: 40.6%; top: 11%; width: 10.2%; height: 14%;" aria-label="Hoodies"></a>
+    <a href="{{ section.settings.hats_url }}" class="cozy__hit" style="left: 54.9%; top: 11%; width: 6.2%; height: 14%;" aria-label="Hats"></a>
+    <a href="{{ section.settings.shoes_url }}" class="cozy__hit" style="left: 65.2%; top: 11%; width: 8.2%; height: 14%;" aria-label="Shoes"></a>
+    <a href="{{ routes.cart_url }}" class="cozy__hit" style="left: 90.2%; top: 11%; width: 5.2%; height: 17%;" aria-label="Cart"></a>
+    <a href="{{ routes.cart_url }}" class="cozy__hit" style="left: 87%; top: 34%; width: 12.2%; height: 24%;" aria-label="Self-checkout"></a>
+  </div>
+
+  <div class="cozy__grid">
+    {% for product in section.settings.collection.products limit: 8 %}
+      <div class="cozy__card">
+        <p class="cozy__name">{{ product.title }}</p>
+        <div class="cozy__icon">
+          {% if product.featured_image %}
+            <img src="{{ product.featured_image | image_url: width: 200 }}" alt="{{ product.featured_image.alt | escape }}" class="cozy__pixel">
+          {% endif %}
+        </div>
+        <div class="cozy__footer">
+          <span class="cozy__price">
+            <img src="{{ 'cozy-coin.png' | asset_url }}" alt="" class="cozy__coin cozy__pixel">
+            {{ product.price | divided_by: 100 }}
+          </span>
+          {% form 'product', product %}
+            <input type="hidden" name="id" value="{{ product.selected_or_first_available_variant.id }}">
+            <button type="submit" class="cozy__add" aria-label="Add {{ product.title | escape }} to cart" {% unless product.available %}disabled{% endunless %}>
+              <img src="{{ 'cozy-plus.png' | asset_url }}" alt="" class="cozy__pixel">
+            </button>
+          {% endform %}
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+
+<style>
+  .cozy {
+    background: #7b4a2b;
+    max-width: 512px;
+    margin: 0 auto;
+    padding-bottom: 12px;
+    font-family: 'Press Start 2P', monospace;
+  }
+  .cozy__pixel {
+    image-rendering: pixelated;
+    display: block;
+    width: 100%;
+  }
+  .cozy__banner {
+    position: relative;
+  }
+  .cozy__hit {
+    position: absolute;
+    display: block;
+  }
+  .cozy__grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    padding: 10px 11px 0;
+  }
+  .cozy__card {
+    background: #f6e6c0;
+    border: 2px solid #3b2210;
+    border-radius: 4px;
+    padding: 6px;
+    text-align: center;
+  }
+  .cozy__name {
+    margin: 0 0 6px;
+    font-size: 8px;
+    color: #3b2210;
+    text-transform: uppercase;
+  }
+  .cozy__icon {
+    background: #ecc99c;
+    border-radius: 4px;
+    aspect-ratio: 54 / 53;
+  }
+  .cozy__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 6px;
+  }
+  .cozy__price {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 8px;
+    color: #3b2210;
+  }
+  .cozy__coin {
+    width: 14px;
+  }
+  .cozy__add {
+    width: 21px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .cozy__add:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  @media (max-width: 480px) {
+    .cozy__grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+</style>
+
+{% schema %}
+{
+  "name": "Cozy Threads",
+  "settings": [
+    { "type": "collection", "id": "collection", "label": "Collection" },
+    { "type": "url", "id": "shirts_url", "label": "Shirts link" },
+    { "type": "url", "id": "hoodies_url", "label": "Hoodies link" },
+    { "type": "url", "id": "hats_url", "label": "Hats link" },
+    { "type": "url", "id": "shoes_url", "label": "Shoes link" }
+  ],
+  "presets": [{ "name": "Cozy Threads" }]
+}
+{% endschema %}
