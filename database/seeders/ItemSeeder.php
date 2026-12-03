@@ -16,8 +16,8 @@ class ItemSeeder extends Seeder
             'shop_id' => null,
             'external_variant_id' => null,
             'sprite_key' => 'player',
-            'textureURL' => '/meoportfolious-assets/Items/player.png',
-            'atlasURL' => '/meoportfolious-assets/Items/player_atlas.json',
+            'textureURL' => config('app.assets_url').'/Player/player.png',
+            'atlasURL' => config('app.assets_url').'/Player/player_atlas.json',
             'active' => true,
         ]);
     }

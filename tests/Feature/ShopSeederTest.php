@@ -24,3 +24,13 @@ test('the seeder no longer creates the blue outfit item', function () {
 
     expect(Item::where('sprite_key', 'Blue Outfit')->exists())->toBeFalse();
 });
+
+test('the database seeder runs without dev-only factories and seeds the player item', function () {
+    config(['app.assets_url' => 'https://assets.example.test']);
+
+    $this->seed();
+
+    expect(Item::find(1)->textureURL)->toBe('https://assets.example.test/Player/player.png')
+        ->and(Item::find(1)->atlasURL)->toBe('https://assets.example.test/Player/player_atlas.json')
+        ->and(Shop::count())->toBe(4);
+});
