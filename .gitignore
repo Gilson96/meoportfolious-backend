@@ -25,7 +25,7 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
-/.claude/settings.local.json
+/.claude
 /.fleet
 /.junie
 /.vite
