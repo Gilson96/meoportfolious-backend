@@ -12,11 +12,13 @@ class ShopSeeder extends Seeder
      */
     public function run(): void
     {
+        $assetsUrl = config('app.assets_url');
+
         Shop::create([
             'config' => [
                 'sprite_key' => 'my_house',
-                'textureURL' => '/meoportfolious-assets/Items/my_house.png',
-                'atlasURL' => '/meoportfolious-assets/Items/my_house.atlas.json',
+                'textureURL' => $assetsUrl.'/Shop/my_house.png',
+                'atlasURL' => $assetsUrl.'/Shop/my_house.atlas.json',
                 'provider' => 'react',
                 'shop_link' => 'https://wheretoknowaboutme.netlify.app/',
                 'password' => null,
@@ -27,24 +29,13 @@ class ShopSeeder extends Seeder
         $clothesShop = Shop::create([
             'config' => [
                 'sprite_key' => 'clothes_shop',
-                'textureURL' => '/meoportfolious-assets/Items/clothes_shop.png',
-                'atlasURL' => '/meoportfolious-assets/Items/clothes_shop_atlas.json',
+                'textureURL' => $assetsUrl.'/Shop/clothes_shop.png',
+                'atlasURL' => $assetsUrl.'/Shop/clothes_shop_atlas.json',
                 'provider' => 'shopify',
                 'shop_link' => 'https://b1rjj1-wi.myshopify.com/',
                 'password' => 'lunaus',
                 'position' => ['x' => 180, 'y' => 150],
             ],
-        ]);
-
-        // The player in a blue outfit, sold in the clothes shop. Its sprite_key must equal the
-        // Shopify product title: the order webhook matches the line item title against it.
-        // Same frames as the player, so it reuses the player's atlas layout.
-        $clothesShop->items()->create([
-            'external_variant_id' => null,
-            'sprite_key' => 'Blue Outfit',
-            'textureURL' => '/meoportfolious-assets/Items/player_blue.png',
-            'atlasURL' => '/meoportfolious-assets/Items/player_blue_atlas.json',
-            'active' => true,
         ]);
 
         $outfitSlugs = [
@@ -62,8 +53,8 @@ class ShopSeeder extends Seeder
             $clothesShop->items()->create([
                 'external_variant_id' => null,
                 'sprite_key' => $outfitSlug,
-                'textureURL' => "/meoportfolious-assets/assets/player/outfits/{$outfitSlug}.png",
-                'atlasURL' => "/meoportfolious-assets/assets/player/outfits/{$outfitSlug}.json",
+                'textureURL' => "{$assetsUrl}/Player/{$outfitSlug}.png",
+                'atlasURL' => "{$assetsUrl}/Player/{$outfitSlug}_atlas.json",
                 'active' => true,
             ]);
         }
@@ -71,8 +62,8 @@ class ShopSeeder extends Seeder
         Shop::create([
             'config' => [
                 'sprite_key' => 'arcade_shop',
-                'textureURL' => '/meoportfolious-assets/Items/arcade_shop.png',
-                'atlasURL' => '/meoportfolious-assets/Items/arcade_shop_atlas.json',
+                'textureURL' => $assetsUrl.'/Shop/arcade_shop.png',
+                'atlasURL' => $assetsUrl.'/Shop/arcade_shop_atlas.json',
                 'provider' => 'shopify',
                 'shop_link' => null,
                 'password' => null,
@@ -83,8 +74,8 @@ class ShopSeeder extends Seeder
         $petShop = Shop::create([
             'config' => [
                 'sprite_key' => 'pet_shop',
-                'textureURL' => '/meoportfolious-assets/Items/pet_shop.png',
-                'atlasURL' => '/meoportfolious-assets/Items/pet_shop_atlas.json',
+                'textureURL' => $assetsUrl.'/Shop/pet_shop.png',
+                'atlasURL' => $assetsUrl.'/Shop/pet_shop_atlas.json',
                 'provider' => 'shopify',
                 'shop_link' => null,
                 'password' => null,
@@ -96,8 +87,8 @@ class ShopSeeder extends Seeder
         $petShop->items()->create([
             'external_variant_id' => null,
             'sprite_key' => 'golden_retriever',
-            'textureURL' => '/meoportfolious-assets/Items/golden_retriever.png',
-            'atlasURL' => '/meoportfolious-assets/Items/golden_retriever_atlas.json',
+            'textureURL' => $assetsUrl.'/Pet/golden_retriever.png',
+            'atlasURL' => $assetsUrl.'/Pet/golden_retriever_atlas.json',
             'active' => true,
             'type' => 'pet',
         ]);

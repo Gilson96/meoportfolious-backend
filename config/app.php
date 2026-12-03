@@ -56,6 +56,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Game Assets URL
+    |--------------------------------------------------------------------------
+    |
+    | Base URL where the game sprites and atlases are hosted (GitHub Pages).
+    | Shop and item texture and atlas URLs are built from it.
+    |
+    */
+
+    'assets_url' => rtrim((string) env('ASSETS_URL', 'https://gilson96.github.io/meoportfolious-assets'), '/'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |
