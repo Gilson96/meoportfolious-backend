@@ -9,7 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 uses(RefreshDatabase::class);
 
 test('the broadcast inventory includes the shop of each item', function () {
-    $shop = Shop::create(['config' => ['sprite_key' => 'pet_shop', 'provider' => 'bigcommerce']]);
+    $shop = Shop::create(['config' => ['sprite_key' => 'pet_shop', 'provider' => 'shopify']]);
     $pet = Item::create([
         'shop_id' => $shop->id,
         'sprite_key' => 'golden_retriever',

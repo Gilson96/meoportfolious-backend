@@ -73,7 +73,7 @@ class ShopSeeder extends Seeder
                 'sprite_key' => 'arcade_shop',
                 'textureURL' => '/meoportfolious-assets/Items/arcade_shop.png',
                 'atlasURL' => '/meoportfolious-assets/Items/arcade_shop_atlas.json',
-                'provider' => 'woocommerce',
+                'provider' => 'shopify',
                 'shop_link' => null,
                 'password' => null,
                 'position' => ['x' => 840, 'y' => 200],
@@ -85,14 +85,14 @@ class ShopSeeder extends Seeder
                 'sprite_key' => 'pet_shop',
                 'textureURL' => '/meoportfolious-assets/Items/pet_shop.png',
                 'atlasURL' => '/meoportfolious-assets/Items/pet_shop_atlas.json',
-                'provider' => 'bigcommerce',
+                'provider' => 'shopify',
                 'shop_link' => null,
                 'password' => null,
                 'position' => ['x' => 550, 'y' => 450],
             ],
         ]);
 
-        // Its sprite_key is the slug of the BigCommerce product name: the order handler matches on it.
+        // Its sprite_key is the slug of the Shopify product name: the order handler matches on it.
         $petShop->items()->create([
             'external_variant_id' => null,
             'sprite_key' => 'golden_retriever',

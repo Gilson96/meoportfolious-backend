@@ -75,7 +75,7 @@ test('game session routes reject an expired session', function () {
 });
 
 test('show includes the shop of each inventory item', function () {
-    $shop = Shop::create(['config' => ['sprite_key' => 'pet_shop', 'provider' => 'bigcommerce']]);
+    $shop = Shop::create(['config' => ['sprite_key' => 'pet_shop', 'provider' => 'shopify']]);
     $gameSession = GameSession::create([
         'credits' => GameSession::INITIAL_CREDITS,
         'expires_at' => now()->addHour(),

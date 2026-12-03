@@ -1,13 +1,10 @@
 <?php
 
-use App\Http\Controllers\BigCommerceController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\GameSessionController;
-use App\Http\Controllers\ItemController;
 use App\Http\Controllers\ShopController;
 use App\Http\Controllers\ShopifyController;
 use App\Http\Controllers\ShopSessionController;
-use App\Http\Controllers\WooCommerceController;
 use App\Http\Middleware\ResolveGameSession;
 use App\Http\Middleware\ResolveShopSession;
 use Illuminate\Support\Facades\Route;
@@ -32,16 +29,6 @@ Route::prefix('shopify')->name('shopify.')->controller(ShopifyController::class)
     Route::post('/cart/buy', 'cartBuy')->name('cart-buy');
 });
 
-Route::prefix('bigcommerce')->name('bigcommerce.')->controller(BigCommerceController::class)->group(function () {
-    Route::post('/order', 'orderWebhook')->name('order');
-    Route::post('/cart', 'linkCart')->name('cart');
-});
-
-Route::prefix('woocommerce')->name('woocommerce.')->controller(WooCommerceController::class)->group(function () {
-    Route::post('/auth-callback', 'authCallback')->name('auth-callback');
-    Route::post('/order', 'orderWebhook')->name('order');
-});
-
 Route::prefix('game-session')->controller(GameSessionController::class)->group(function () {
     Route::post('/', 'create');
 
@@ -50,7 +37,5 @@ Route::prefix('game-session')->controller(GameSessionController::class)->group(f
         Route::patch('/', 'update');
     });
 });
-
-Route::get('/item/{item}', [ItemController::class, 'show']);
 
 Route::post('/contact', [ContactController::class, 'store'])->middleware('throttle:5,1');

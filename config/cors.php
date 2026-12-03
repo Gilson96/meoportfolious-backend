@@ -15,14 +15,13 @@ return [
     |
     */
 
-    'paths' => ['api/*', 'sanctum/csrf-cookie', 'shop', 'shop/*', 'game-session', 'item', 'item/*'],
+    'paths' => ['api/*', 'sanctum/csrf-cookie', 'shop', 'shop/*', 'game-session'],
 
     'allowed_methods' => ['*'],
 
     'allowed_origins' => ['http://localhost:5175'],
 
     'allowed_origins_patterns' => [
-        '#^https://store-[a-z0-9]+\.mybigcommerce\.com$#',
         '#^https://[a-z0-9-]+\.myshopify\.com$#',
     ],
 

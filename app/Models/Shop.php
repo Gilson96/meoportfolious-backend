@@ -28,11 +28,6 @@ class Shop extends Model
         return $this->hasOne(ShopifyInstall::class);
     }
 
-    public function bigCommerceInstall(): HasOne
-    {
-        return $this->hasOne(BigCommerceInstall::class);
-    }
-
     protected function casts(): array
     {
         return [

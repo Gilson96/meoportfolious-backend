@@ -13,13 +13,8 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
 
-class OrderCreated implements ShopifyWebhookHandlerInterface
+class OrderCreated
 {
-    public function __construct()
-    {
-        //
-    }
-
     public function handle(ShopifyInstall $install, array $payload): void
     {
         $logContext = [
