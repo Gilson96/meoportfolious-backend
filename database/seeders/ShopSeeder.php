@@ -21,7 +21,6 @@ class ShopSeeder extends Seeder
                 'atlasURL' => $assetsUrl.'/Shop/my_house.atlas.json',
                 'provider' => 'react',
                 'shop_link' => 'https://wheretoknowaboutme.netlify.app/',
-                'password' => null,
                 'position' => ['x' => 550, 'y' => 120],
             ],
         ]);
@@ -33,7 +32,6 @@ class ShopSeeder extends Seeder
                 'atlasURL' => $assetsUrl.'/Shop/clothes_shop_atlas.json',
                 'provider' => 'shopify',
                 'shop_link' => 'https://b1rjj1-wi.myshopify.com/',
-                'password' => 'lunaus',
                 'position' => ['x' => 180, 'y' => 150],
             ],
         ]);
@@ -66,7 +64,6 @@ class ShopSeeder extends Seeder
                 'atlasURL' => $assetsUrl.'/Shop/arcade_shop_atlas.json',
                 'provider' => 'shopify',
                 'shop_link' => null,
-                'password' => null,
                 'position' => ['x' => 840, 'y' => 200],
             ],
         ]);
@@ -78,7 +75,6 @@ class ShopSeeder extends Seeder
                 'atlasURL' => $assetsUrl.'/Shop/pet_shop_atlas.json',
                 'provider' => 'shopify',
                 'shop_link' => null,
-                'password' => null,
                 'position' => ['x' => 550, 'y' => 450],
             ],
         ]);

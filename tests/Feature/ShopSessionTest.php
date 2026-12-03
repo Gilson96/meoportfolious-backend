@@ -37,17 +37,16 @@ test('shops can be listed and shown', function () {
         ->assertJsonPath('config.currency', 'credits');
 });
 
-test('shop links and passwords are kept in the shop config', function () {
+test('shop links are kept in the shop config', function () {
     $this->shop->update([
         'config' => [
             ...$this->shop->config,
             'shop_link' => 'https://example.myshopify.com/',
-            'password' => 'secret-password',
         ],
     ]);
 
     expect($this->shop->refresh()->config)
-        ->toMatchArray(['shop_link' => 'https://example.myshopify.com/', 'password' => 'secret-password']);
+        ->toMatchArray(['shop_link' => 'https://example.myshopify.com/']);
 
     $this->getJson("/api/shop/{$this->shop->id}")
         ->assertOk()
