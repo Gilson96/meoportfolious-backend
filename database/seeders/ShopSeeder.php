@@ -49,7 +49,7 @@ class ShopSeeder extends Seeder
 
         foreach ($outfitSlugs as $outfitSlug) {
             $clothesShop->items()->create([
-                'external_variant_id' => null,
+                'external_product_id' => null,
                 'sprite_key' => $outfitSlug,
                 'textureURL' => "{$assetsUrl}/Player/{$outfitSlug}.png",
                 'atlasURL' => "{$assetsUrl}/Player/{$outfitSlug}_atlas.json",
@@ -81,7 +81,7 @@ class ShopSeeder extends Seeder
 
         // Its sprite_key is the slug of the Shopify product name: the order handler matches on it.
         $petShop->items()->create([
-            'external_variant_id' => null,
+            'external_product_id' => null,
             'sprite_key' => 'golden_retriever',
             'textureURL' => $assetsUrl.'/Pet/golden_retriever.png',
             'atlasURL' => $assetsUrl.'/Pet/golden_retriever_atlas.json',

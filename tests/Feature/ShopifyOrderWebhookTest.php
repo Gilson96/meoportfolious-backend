@@ -25,7 +25,7 @@ beforeEach(function () {
 
     $this->sneakers = Item::create([
         'shop_id' => $this->shop->id,
-        'external_variant_id' => '808950810',
+        'external_product_id' => '808950810',
         'sprite_key' => 'red_sneakers',
         'textureURL' => 'https://example.com/red_sneakers.png',
         'atlasURL' => 'https://example.com/red_sneakers.json',

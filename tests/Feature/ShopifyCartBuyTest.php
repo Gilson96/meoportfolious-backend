@@ -29,17 +29,17 @@ beforeEach(function () {
 
     Http::fake([
         'clothes.myshopify.com/*' => Http::response(['data' => ['nodes' => [
-            ['id' => 'gid://shopify/ProductVariant/111', 'price' => '19.99'],
-            ['id' => 'gid://shopify/ProductVariant/222', 'price' => '30.00'],
+            ['id' => 'gid://shopify/Product/111', 'priceRangeV2' => ['minVariantPrice' => ['amount' => '19.99']]],
+            ['id' => 'gid://shopify/Product/222', 'priceRangeV2' => ['minVariantPrice' => ['amount' => '30.00']]],
         ]]]),
     ]);
 });
 
-function cartBuyItem(Shop $shop, string $spriteKey, string $variantId, bool $active = true): Item
+function cartBuyItem(Shop $shop, string $spriteKey, string $productId, bool $active = true): Item
 {
     return Item::create([
         'shop_id' => $shop->id,
-        'external_variant_id' => $variantId,
+        'external_product_id' => $productId,
         'sprite_key' => $spriteKey,
         'textureURL' => "https://example.com/{$spriteKey}.png",
         'atlasURL' => "https://example.com/{$spriteKey}.json",
@@ -57,7 +57,7 @@ function cartBuyPayload(ShopSession $shopSession, array $overrides = []): array
         'shop_session_id' => $shopSession->id,
         'cart_id' => 'abc123',
         'items' => [
-            ['variant_id' => '111', 'quantity' => 1],
+            ['product_id' => '111', 'quantity' => 1],
         ],
         ...$overrides,
     ];
@@ -68,8 +68,8 @@ test('a cart purchase adds the items to the inventory and deducts the prices fet
 
     $payload = cartBuyPayload($this->shopSession, [
         'items' => [
-            ['variant_id' => '111', 'quantity' => 1],
-            ['variant_id' => 222, 'quantity' => 3],
+            ['product_id' => '111', 'quantity' => 1],
+            ['product_id' => 222, 'quantity' => 3],
         ],
     ]);
 
@@ -95,12 +95,12 @@ test('a cart purchase adds the items to the inventory and deducts the prices fet
 
     Http::assertSent(fn (Request $request) => $request->url() === 'https://clothes.myshopify.com/admin/api/2026-10/graphql.json'
         && $request->hasHeader('X-Shopify-Access-Token', 'shpat_secret')
-        && $request['variables']['ids'] === ['gid://shopify/ProductVariant/111', 'gid://shopify/ProductVariant/222']);
+        && $request['variables']['ids'] === ['gid://shopify/Product/111', 'gid://shopify/Product/222']);
 });
 
 test('the quantity does not change the amount charged', function () {
     $payload = cartBuyPayload($this->shopSession, [
-        'items' => [['variant_id' => '111', 'quantity' => 5]],
+        'items' => [['product_id' => '111', 'quantity' => 5]],
     ]);
 
     $this->postJson(route('shopify.cart-buy'), $payload)
@@ -113,8 +113,8 @@ test('items the game session already owns are skipped and not charged', function
 
     $payload = cartBuyPayload($this->shopSession, [
         'items' => [
-            ['variant_id' => '111', 'quantity' => 1],
-            ['variant_id' => '222', 'quantity' => 1],
+            ['product_id' => '111', 'quantity' => 1],
+            ['product_id' => '222', 'quantity' => 1],
         ],
     ]);
 
@@ -159,11 +159,11 @@ test('a cart purchase is rejected when the game session does not have enough cre
     Event::assertNotDispatched(GameSessionInventoryUpdated::class);
 });
 
-test('a cart with an unknown variant is rejected', function () {
+test('a cart with an unknown product is rejected', function () {
     $payload = cartBuyPayload($this->shopSession, [
         'items' => [
-            ['variant_id' => '111', 'quantity' => 1],
-            ['variant_id' => '999', 'quantity' => 1],
+            ['product_id' => '111', 'quantity' => 1],
+            ['product_id' => '999', 'quantity' => 1],
         ],
     ]);
 
@@ -179,8 +179,8 @@ test('a cart with an inactive item or an item from another shop is rejected', fu
     $otherShop = Shop::create(['config' => ['sprite_key' => 'hats_shop']]);
     cartBuyItem($otherShop, 'other_hat', '444');
 
-    foreach (['333', '444'] as $variantId) {
-        $payload = cartBuyPayload($this->shopSession, ['items' => [['variant_id' => $variantId, 'quantity' => 1]]]);
+    foreach (['333', '444'] as $productId) {
+        $payload = cartBuyPayload($this->shopSession, ['items' => [['product_id' => $productId, 'quantity' => 1]]]);
 
         $this->postJson(route('shopify.cart-buy'), $payload)->assertUnprocessable();
     }
@@ -191,7 +191,7 @@ test('a cart with an inactive item or an item from another shop is rejected', fu
 test('a cart purchase fails without charging when shopify does not return the price', function () {
     cartBuyItem($this->shop, 'green_scarf', '555');
 
-    $payload = cartBuyPayload($this->shopSession, ['items' => [['variant_id' => '555', 'quantity' => 1]]]);
+    $payload = cartBuyPayload($this->shopSession, ['items' => [['product_id' => '555', 'quantity' => 1]]]);
 
     $this->postJson(route('shopify.cart-buy'), $payload)->assertStatus(502);
 
@@ -223,7 +223,7 @@ test('the same cart token can buy different items later in the same shop session
     $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession))->assertOk();
 
     $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession, [
-        'items' => [['variant_id' => '222', 'quantity' => 1]],
+        'items' => [['product_id' => '222', 'quantity' => 1]],
     ]))
         ->assertOk()
         ->assertExactJson([
@@ -270,8 +270,8 @@ test('a cart purchase is validated', function (array $overrides, string $invalid
     'cart id that is too long' => [['cart_id' => str_repeat('a', 256)], 'cart_id'],
     'missing items' => [['items' => null], 'items'],
     'empty items' => [['items' => []], 'items'],
-    'too many items' => [['items' => array_fill(0, 21, ['variant_id' => '111', 'quantity' => 1])], 'items'],
-    'missing variant id' => [['items' => [['quantity' => 1]]], 'items.0.variant_id'],
-    'variant id that is not numeric' => [['items' => [['variant_id' => 'abc', 'quantity' => 1]]], 'items.0.variant_id'],
-    'quantity below one' => [['items' => [['variant_id' => '111', 'quantity' => 0]]], 'items.0.quantity'],
+    'too many items' => [['items' => array_fill(0, 21, ['product_id' => '111', 'quantity' => 1])], 'items'],
+    'missing product id' => [['items' => [['quantity' => 1]]], 'items.0.product_id'],
+    'product id that is not numeric' => [['items' => [['product_id' => 'abc', 'quantity' => 1]]], 'items.0.product_id'],
+    'quantity below one' => [['items' => [['product_id' => '111', 'quantity' => 0]]], 'items.0.quantity'],
 ]);

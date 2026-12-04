@@ -233,7 +233,7 @@ class ShopifyController extends Controller
             'shop_session_id' => ['required', 'uuid'],
             'cart_id' => ['required', 'string', 'max:255'],
             'items' => ['required', 'array', 'min:1', 'max:20'],
-            'items.*.variant_id' => ['required', 'regex:/^\d+$/'],
+            'items.*.product_id' => ['required', 'regex:/^\d+$/'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
         ]);
 
@@ -245,9 +245,9 @@ class ShopifyController extends Controller
 
         abort_if($gameSession->hasExpired(), 404);
 
-        $variantIds = collect($validated['items'])->pluck('variant_id')->map(fn ($variantId) => (string) $variantId)->unique()->sort()->values();
+        $productIds = collect($validated['items'])->pluck('product_id')->map(fn ($productId) => (string) $productId)->unique()->sort()->values();
 
-        $externalOrderId = 'cart-'.md5($validated['cart_id'].'|'.$shopSession->id.'|'.$variantIds->implode(','));
+        $externalOrderId = 'cart-'.md5($validated['cart_id'].'|'.$shopSession->id.'|'.$productIds->implode(','));
         $existingOrder = Order::query()->where('external_order_id', $externalOrderId)->first();
 
         if ($existingOrder !== null) {
@@ -260,11 +260,11 @@ class ShopifyController extends Controller
         $items = Item::query()
             ->where('shop_id', $shopSession->shop_id)
             ->where('active', true)
-            ->whereIn('external_variant_id', $variantIds)
+            ->whereIn('external_product_id', $productIds)
             ->orderBy('id')
             ->get();
 
-        if ($items->count() !== $variantIds->count()) {
+        if ($items->count() !== $productIds->count()) {
             abort(422, 'One or more items in the cart are not available.');
         }
 
@@ -278,27 +278,31 @@ class ShopifyController extends Controller
         $install = ShopifyInstall::query()->where('shop_id', $shopSession->shop_id)->firstOrFail();
 
         $data = $shopifyActions->graphQLRequestSetup($install->shop_domain, <<<'GRAPHQL'
-            query GetVariantPrices($ids: [ID!]!) {
+            query GetProductPrices($ids: [ID!]!) {
                 nodes(ids: $ids) {
-                    ... on ProductVariant {
+                    ... on Product {
                         id
-                        price
+                        priceRangeV2 {
+                            minVariantPrice {
+                                amount
+                            }
+                        }
                     }
                 }
             }
             GRAPHQL, [
-            'ids' => $itemsToBuy->map(fn (Item $item): string => 'gid://shopify/ProductVariant/'.$item->external_variant_id)->values()->all(),
+            'ids' => $itemsToBuy->map(fn (Item $item): string => 'gid://shopify/Product/'.$item->external_product_id)->values()->all(),
         ]);
 
         $prices = collect(data_get($data, 'nodes', []))
             ->filter()
-            ->mapWithKeys(fn (array $variant): array => [Str::afterLast($variant['id'], '/') => $variant['price']]);
+            ->mapWithKeys(fn (array $product): array => [Str::afterLast($product['id'], '/') => data_get($product, 'priceRangeV2.minVariantPrice.amount')]);
 
-        if ($itemsToBuy->contains(fn (Item $item): bool => ! $prices->has($item->external_variant_id))) {
+        if ($itemsToBuy->contains(fn (Item $item): bool => $prices->get($item->external_product_id) === null)) {
             abort(502, 'Could not get the prices from Shopify.');
         }
 
-        $total = $itemsToBuy->sum(fn (Item $item): int => (int) round((float) $prices[$item->external_variant_id] * 100));
+        $total = $itemsToBuy->sum(fn (Item $item): int => (int) round((float) $prices[$item->external_product_id] * 100));
 
         if ($gameSession->credits < $total) {
             abort(422, 'Not enough credits.');

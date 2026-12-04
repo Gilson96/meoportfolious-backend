@@ -14,7 +14,7 @@ class ItemSeeder extends Seeder
     {
         Item::create([
             'shop_id' => null,
-            'external_variant_id' => null,
+            'external_product_id' => null,
             'sprite_key' => 'player',
             'textureURL' => config('app.assets_url').'/Player/player.png',
             'atlasURL' => config('app.assets_url').'/Player/player_atlas.json',
