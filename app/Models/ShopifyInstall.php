@@ -12,9 +12,23 @@ class ShopifyInstall extends Model
     /** @use HasFactory<ShopifyInstallFactory> */
     use HasFactory;
 
-    protected $fillable = ['shop_domain', 'access_token', 'scopes'];
+    protected $fillable = [
+        'shop_domain',
+        'access_token',
+        'refresh_token',
+        'access_token_expires_at',
+        'refresh_token_expires_at',
+        'scopes',
+    ];
 
-    protected $hidden = ['access_token'];
+    protected $hidden = ['access_token', 'refresh_token'];
+
+    public function accessTokenNeedsRefresh(): bool
+    {
+        return $this->refresh_token !== null
+            && $this->access_token_expires_at !== null
+            && $this->access_token_expires_at->subMinutes(5)->isPast();
+    }
 
     public function shop(): BelongsTo
     {
@@ -25,6 +39,9 @@ class ShopifyInstall extends Model
     {
         return [
             'access_token' => 'encrypted',
+            'refresh_token' => 'encrypted',
+            'access_token_expires_at' => 'datetime',
+            'refresh_token_expires_at' => 'datetime',
         ];
     }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ShopifyInstall;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -20,6 +21,10 @@ class ShopifyActionsController extends Controller
             Log::error('Shopify GraphQL request attempted for a shop without an install', ['shop' => $shopDomain]);
 
             return null;
+        }
+
+        if ($install->accessTokenNeedsRefresh()) {
+            $install = $this->refreshAccessToken($install) ?? $install;
         }
 
         $url = 'https://'.$install->shop_domain.'/admin/api/2026-10'.'/graphql.json';
@@ -42,6 +47,59 @@ class ShopifyActionsController extends Controller
         $this->logShopifyErrors($response, $install->shop_domain, $query, $variables);
 
         return $response->json('data');
+    }
+
+    /**
+     * Exchange the stored refresh token for a new access and refresh token pair.
+     *
+     * Refreshes are serialized per shop so two workers never use the same refresh token at once.
+     */
+    private function refreshAccessToken(ShopifyInstall $install): ?ShopifyInstall
+    {
+        return Cache::lock('shopify_token_refresh:'.$install->shop_domain, 10)->block(10, function () use ($install): ?ShopifyInstall {
+            $install->refresh();
+
+            if (! $install->accessTokenNeedsRefresh()) {
+                return $install;
+            }
+
+            try {
+                $response = Http::asForm()->post('https://'.$install->shop_domain.'/admin/oauth/access_token', [
+                    'client_id' => config('services.shopify.client_id'),
+                    'client_secret' => config('services.shopify.secret'),
+                    'grant_type' => 'refresh_token',
+                    'refresh_token' => $install->refresh_token,
+                ]);
+            } catch (ConnectionException $exception) {
+                Log::error('Shopify token refresh errored', [
+                    'shop_domain' => $install->shop_domain,
+                    'error' => $exception->getMessage(),
+                ]);
+
+                return null;
+            }
+
+            if ($response->failed() || $response->json('access_token') === null) {
+                Log::error('Shopify token refresh failed, the shop must reinstall the app', [
+                    'shop_domain' => $install->shop_domain,
+                    'status' => $response->status(),
+                    'body' => $response->body(),
+                ]);
+
+                return null;
+            }
+
+            $install->update([
+                'access_token' => $response->json('access_token'),
+                'refresh_token' => $response->json('refresh_token', $install->refresh_token),
+                'access_token_expires_at' => now()->addSeconds((int) $response->json('expires_in', 3600)),
+                'refresh_token_expires_at' => $response->json('refresh_token_expires_in') !== null
+                    ? now()->addSeconds((int) $response->json('refresh_token_expires_in'))
+                    : $install->refresh_token_expires_at,
+            ]);
+
+            return $install;
+        });
     }
 
     private function logShopifyErrors(Response $response, string $shopDomain, string $query, array $variables): void

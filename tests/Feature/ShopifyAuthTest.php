@@ -84,6 +84,9 @@ test('callback exchanges the code and stores the install with an encrypted token
         'example-store.myshopify.com/admin/oauth/access_token' => Http::response([
             'access_token' => 'shpat_plaintext_token',
             'scope' => 'read_products,write_products',
+            'expires_in' => 3600,
+            'refresh_token' => 'shprt_refresh_token',
+            'refresh_token_expires_in' => 7776000,
         ]),
     ]);
 
@@ -98,11 +101,15 @@ test('callback exchanges the code and stores the install with an encrypted token
 
     Http::assertSent(fn ($request) => $request->url() === 'https://example-store.myshopify.com/admin/oauth/access_token'
         && $request['code'] === 'auth-code'
+        && (string) $request['expiring'] === '1'
         && $request['client_secret'] === 'test-secret');
 
     $install = ShopifyInstall::where('shop_domain', 'example-store.myshopify.com')->sole();
 
-    expect($install->access_token)->toBe('shpat_plaintext_token')
+    expect($install->refresh_token)->toBe('shprt_refresh_token')
+        ->and($install->access_token_expires_at->isFuture())->toBeTrue()
+        ->and($install->refresh_token_expires_at->isFuture())->toBeTrue()
+        ->and($install->access_token)->toBe('shpat_plaintext_token')
         ->and($install->scopes)->toBe('read_products,write_products')
         ->and(DB::table('shopify_installs')->value('access_token'))->not->toBe('shpat_plaintext_token');
 });

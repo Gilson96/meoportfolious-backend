@@ -74,7 +74,13 @@ class ShopifyController extends Controller
         /** @var ShopifyInstall $install */
         $install = ShopifyInstall::updateOrCreate(
             ['shop_domain' => $shopDomain],
-            ['access_token' => $token->access_token, 'scopes' => $token->scope ?? ''],
+            [
+                'access_token' => $token->access_token,
+                'refresh_token' => $token->refresh_token ?? null,
+                'access_token_expires_at' => isset($token->expires_in) ? now()->addSeconds((int) $token->expires_in) : null,
+                'refresh_token_expires_at' => isset($token->refresh_token_expires_in) ? now()->addSeconds((int) $token->refresh_token_expires_in) : null,
+                'scopes' => $token->scope ?? '',
+            ],
         );
 
         $shop = $this->findShopForDomain($shopDomain);
@@ -120,6 +126,7 @@ class ShopifyController extends Controller
             'client_id' => config('services.shopify.client_id'),
             'client_secret' => config('services.shopify.secret'),
             'code' => $code,
+            'expiring' => 1,
         ]);
 
         return $response->successful() ? $response->object() : null;

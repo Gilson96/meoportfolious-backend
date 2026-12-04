@@ -107,3 +107,52 @@ test('addWebhookByGraphQL logs userErrors when shopify rejects the subscription'
 
     (new ShopifyActionsController)->addWebhookByGraphQL('shoes.myshopify.com', 'ORDERS_CREATE', 'https://example.com/webhooks/orders');
 });
+
+test('graphQLRequestSetup refreshes an expired access token before calling the admin api', function () {
+    ShopifyInstall::factory()->create([
+        'shop_domain' => 'shoes.myshopify.com',
+        'access_token' => 'shpat_old',
+        'refresh_token' => 'shprt_old',
+        'access_token_expires_at' => now()->subMinute(),
+        'refresh_token_expires_at' => now()->addDays(30),
+    ]);
+
+    Http::fake([
+        'shoes.myshopify.com/admin/oauth/access_token' => Http::response([
+            'access_token' => 'shpat_new',
+            'refresh_token' => 'shprt_new',
+            'expires_in' => 3600,
+            'refresh_token_expires_in' => 7776000,
+        ]),
+        'shoes.myshopify.com/admin/api/*' => Http::response(['data' => ['shop' => ['name' => 'Shoes']]]),
+    ]);
+
+    $data = (new ShopifyActionsController)->graphQLRequestSetup('shoes.myshopify.com', 'query { shop { name } }');
+
+    expect($data)->toBe(['shop' => ['name' => 'Shoes']]);
+
+    Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/admin/oauth/access_token')
+        && $request['grant_type'] === 'refresh_token'
+        && $request['refresh_token'] === 'shprt_old');
+    Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/graphql.json')
+        && $request->hasHeader('X-Shopify-Access-Token', 'shpat_new'));
+
+    $install = ShopifyInstall::where('shop_domain', 'shoes.myshopify.com')->sole();
+
+    expect($install->refresh_token)->toBe('shprt_new')
+        ->and($install->access_token_expires_at->isFuture())->toBeTrue();
+});
+
+test('graphQLRequestSetup does not refresh a token that is still valid', function () {
+    ShopifyInstall::factory()->create([
+        'shop_domain' => 'shoes.myshopify.com',
+        'refresh_token' => 'shprt_old',
+        'access_token_expires_at' => now()->addMinutes(30),
+    ]);
+
+    Http::fake(['*' => Http::response(['data' => []])]);
+
+    (new ShopifyActionsController)->graphQLRequestSetup('shoes.myshopify.com', 'query { shop { name } }');
+
+    Http::assertNotSent(fn (Request $request) => str_ends_with($request->url(), '/admin/oauth/access_token'));
+});
