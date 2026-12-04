@@ -3,7 +3,6 @@
 namespace App\Http\Middleware;
 
 use App\Models\GameSession;
-use App\Models\ShopifyInstall;
 use App\Models\ShopSession;
 use Closure;
 use Illuminate\Http\Request;
@@ -32,7 +31,7 @@ class ResolveShopSession extends ResolveSession
             abort(Response::HTTP_FORBIDDEN, 'Shop session does not belong to the game session.');
         }
 
-        if ($header === self::SHOPIFY_HEADER && ! ShopifyInstall::query()->where('shop_id', $shopSession->shop_id)->exists()) {
+        if ($header === self::SHOPIFY_HEADER && $shopSession->shop->resolveShopifyInstall() === null) {
             abort(Response::HTTP_FORBIDDEN, 'Shop session is not linked with Shopify.');
         }
 

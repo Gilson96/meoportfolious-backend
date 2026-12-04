@@ -282,7 +282,7 @@ class ShopifyController extends Controller
                 : 'You already own these items.');
         }
 
-        $install = ShopifyInstall::query()->where('shop_id', $shopSession->shop_id)->firstOrFail();
+        $install = $shopSession->shop->resolveShopifyInstall() ?? abort(404);
 
         $data = $shopifyActions->graphQLRequestSetup($install->shop_domain, <<<'GRAPHQL'
             query GetProductPrices($ids: [ID!]!) {

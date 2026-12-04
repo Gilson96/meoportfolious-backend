@@ -28,6 +28,18 @@ class Shop extends Model
         return $this->hasOne(ShopifyInstall::class);
     }
 
+    /**
+     * The Shopify install this shop sells through: its own, or the one of the store named in
+     * `config.shopify_domain` when several game shops share one Shopify store.
+     */
+    public function resolveShopifyInstall(): ?ShopifyInstall
+    {
+        $domain = $this->config['shopify_domain'] ?? null;
+
+        return $this->shopifyInstall()->first()
+            ?? ($domain === null ? null : ShopifyInstall::query()->where('shop_domain', $domain)->first());
+    }
+
     protected function casts(): array
     {
         return [

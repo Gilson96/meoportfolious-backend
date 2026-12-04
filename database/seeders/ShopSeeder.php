@@ -74,7 +74,9 @@ class ShopSeeder extends Seeder
                 'textureURL' => $assetsUrl.'/Shop/pet_shop.png',
                 'atlasURL' => $assetsUrl.'/Shop/pet_shop_atlas.json',
                 'provider' => 'shopify',
-                'shop_link' => null,
+                // Sells through the clothes store's Shopify install, from its pets collection.
+                'shopify_domain' => 'b1rjj1-wi.myshopify.com',
+                'shop_link' => 'https://b1rjj1-wi.myshopify.com/collections/pets',
                 'position' => ['x' => 118, 'y' => 475],
             ],
         ]);

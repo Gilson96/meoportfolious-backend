@@ -31,6 +31,7 @@ beforeEach(function () {
         'clothes.myshopify.com/*' => Http::response(['data' => ['nodes' => [
             ['id' => 'gid://shopify/Product/111', 'priceRangeV2' => ['minVariantPrice' => ['amount' => '19.99']]],
             ['id' => 'gid://shopify/Product/222', 'priceRangeV2' => ['minVariantPrice' => ['amount' => '30.00']]],
+            ['id' => 'gid://shopify/Product/333', 'priceRangeV2' => ['minVariantPrice' => ['amount' => '50.00']]],
         ]]]),
     ]);
 });
@@ -305,3 +306,48 @@ test('a cart purchase is validated', function (array $overrides, string $invalid
     'product id that is not numeric' => [['items' => [['product_id' => 'abc', 'quantity' => 1]]], 'items.0.product_id'],
     'quantity below one' => [['items' => [['product_id' => '111', 'quantity' => 0]]], 'items.0.quantity'],
 ]);
+
+test('a game shop without its own install buys through the Shopify store named in its config', function () {
+    $petShop = Shop::create(['config' => ['sprite_key' => 'pet_shop', 'shopify_domain' => 'clothes.myshopify.com']]);
+    $dog = Item::create([
+        'shop_id' => $petShop->id,
+        'external_product_id' => '333',
+        'sprite_key' => 'golden_retriever',
+        'textureURL' => 'https://example.com/dog.png',
+        'atlasURL' => 'https://example.com/dog.json',
+        'active' => true,
+        'type' => 'pet',
+    ]);
+    $petSession = ShopSession::create(['game_session_id' => $this->gameSession->id, 'shop_id' => $petShop->id]);
+
+    $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession, [
+        'shop_session_id' => $petSession->id,
+        'items' => [['product_id' => '333', 'quantity' => 1]],
+    ]))
+        ->assertOk()
+        ->assertExactJson(['credits' => 10000 - 5000, 'purchased' => ['golden_retriever']]);
+
+    expect($this->gameSession->inventory()->pluck('items.id'))->toContain($dog->id);
+});
+
+test('a clothes session cannot buy a pet product from the shared Shopify store', function () {
+    $petShop = Shop::create(['config' => ['sprite_key' => 'pet_shop', 'shopify_domain' => 'clothes.myshopify.com']]);
+    cartBuyItem($petShop, 'golden_retriever', '333');
+
+    $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession, [
+        'items' => [['product_id' => '333', 'quantity' => 1]],
+    ]))
+        ->assertUnprocessable()
+        ->assertJson(['message' => 'One or more items in the cart are not available.']);
+});
+
+test('a game shop with no Shopify install at all cannot buy', function () {
+    $lonelyShop = Shop::create(['config' => ['sprite_key' => 'arcade_shop']]);
+    cartBuyItem($lonelyShop, 'arcade_hat', '444');
+    $session = ShopSession::create(['game_session_id' => $this->gameSession->id, 'shop_id' => $lonelyShop->id]);
+
+    $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession, [
+        'shop_session_id' => $session->id,
+        'items' => [['product_id' => '444', 'quantity' => 1]],
+    ]))->assertNotFound();
+});
