@@ -16,7 +16,10 @@ class GameSessionInventoryUpdated implements ShouldBroadcastNow
     /**
      * Create a new event instance.
      */
-    public function __construct(public GameSession $game_session) {}
+    /**
+     * @param  array<int, string>  $purchased  Sprite keys bought in this update, oldest first.
+     */
+    public function __construct(public GameSession $game_session, public array $purchased = []) {}
 
     /**
      * Get the channels the event should broadcast on.
@@ -37,6 +40,7 @@ class GameSessionInventoryUpdated implements ShouldBroadcastNow
     {
         return [
             'credits' => $this->game_session->credits,
+            'purchased' => $this->purchased,
             'inventory' => $this->game_session->load('inventory.shop')->inventory,
         ];
     }

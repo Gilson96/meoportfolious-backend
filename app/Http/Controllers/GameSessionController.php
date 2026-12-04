@@ -17,7 +17,9 @@ class GameSessionController extends Controller
             ]);
 
             if ($game_session) {
-                $game_session->inventory()->attach(Item::find(1));
+                $starter = Item::find(1);
+                $game_session->inventory()->attach($starter);
+                $game_session->update(['equipped_item_id' => $starter?->id]);
             }
 
         } catch (\Exception $e) {

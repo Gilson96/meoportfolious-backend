@@ -108,39 +108,69 @@ test('the quantity does not change the amount charged', function () {
         ->assertJson(['credits' => 10000 - 1999]);
 });
 
-test('items the game session already owns are skipped and not charged', function () {
-    $this->gameSession->inventory()->attach($this->hat);
+test('an owned outfit that is not being worn can be bought again and is equipped', function () {
+    Event::fake([GameSessionInventoryUpdated::class]);
 
-    $payload = cartBuyPayload($this->shopSession, [
-        'items' => [
-            ['product_id' => '111', 'quantity' => 1],
-            ['product_id' => '222', 'quantity' => 1],
-        ],
-    ]);
+    $this->gameSession->inventory()->attach([$this->hat->id, $this->shirt->id]);
+    $this->gameSession->update(['equipped_item_id' => $this->shirt->id]);
 
-    $this->postJson(route('shopify.cart-buy'), $payload)
+    $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession))
         ->assertOk()
         ->assertExactJson([
-            'credits' => 10000 - 3000,
-            'purchased' => ['blue_shirt'],
+            'credits' => 10000 - 1999,
+            'purchased' => ['red_hat'],
         ]);
 
-    expect(Order::query()->sole()->total)->toBe(3000);
+    expect($this->gameSession->fresh()->equipped_item_id)->toBe($this->hat->id)
+        ->and($this->gameSession->inventory()->count())->toBe(2);
+
+    Event::assertDispatched(GameSessionInventoryUpdated::class, fn ($event) => $event->purchased === ['red_hat']);
 });
 
-test('a cart with only owned items is rejected', function () {
+test('the outfit being worn cannot be bought again', function () {
     Event::fake([GameSessionInventoryUpdated::class]);
 
     $this->gameSession->inventory()->attach($this->hat);
+    $this->gameSession->update(['equipped_item_id' => $this->hat->id]);
 
     $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession))
         ->assertUnprocessable()
-        ->assertJson(['message' => 'You already own these items.']);
+        ->assertJson(['message' => 'You are already wearing this.']);
 
     expect(Order::query()->exists())->toBeFalse()
         ->and($this->gameSession->fresh()->credits)->toBe(10000);
 
     Event::assertNotDispatched(GameSessionInventoryUpdated::class);
+});
+
+test('buying the summer dress, then the formal dress, then the summer dress again works', function () {
+    $summer = $this->hat;
+    $formal = $this->shirt;
+    $buy = fn (string $productId, string $cartId) => $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession, [
+        'cart_id' => $cartId,
+        'items' => [['product_id' => $productId, 'quantity' => 1]],
+    ]));
+
+    $buy('111', 'a')->assertOk();
+    $buy('111', 'b')->assertUnprocessable();
+    $buy('222', 'c')->assertOk();
+    $buy('111', 'd')->assertOk();
+
+    expect($this->gameSession->fresh()->equipped_item_id)->toBe($summer->id)
+        ->and($formal->id)->not->toBe($summer->id);
+});
+
+test('an owned pet cannot be bought again', function () {
+    $pet = cartBuyItem($this->shop, 'dog', '333');
+    $pet->update(['type' => 'pet']);
+    $this->gameSession->inventory()->attach($pet);
+    $this->gameSession->update(['equipped_item_id' => $this->hat->id]);
+
+    $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession, [
+        'items' => [['product_id' => '333', 'quantity' => 1]],
+    ]))
+        ->assertUnprocessable()
+        ->assertJson(['message' => 'You already own these items.']);
 });
 
 test('a cart purchase is rejected when the game session does not have enough credits', function () {

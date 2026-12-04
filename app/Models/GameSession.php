@@ -13,7 +13,7 @@ class GameSession extends Model
 
     public const INITIAL_CREDITS = 1000;
 
-    protected $fillable = ['credits', 'expires_at'];
+    protected $fillable = ['credits', 'expires_at', 'equipped_item_id'];
 
     public function shopSessions(): HasMany
     {
@@ -27,7 +27,11 @@ class GameSession extends Model
 
     public function inventory(): BelongsToMany
     {
-        return $this->belongsToMany(Item::class, 'game_session_items')->withTimestamps();
+        // Oldest first, so the newest purchase is always last: the game equips the last inventory entry.
+        return $this->belongsToMany(Item::class, 'game_session_items')
+            ->withTimestamps()
+            ->orderBy('game_session_items.created_at')
+            ->orderBy('items.id');
     }
 
     protected function casts(): array

@@ -269,10 +269,17 @@ class ShopifyController extends Controller
         }
 
         $ownedItemIds = $gameSession->inventory()->pluck('items.id');
-        $itemsToBuy = $items->reject(fn (Item $item): bool => $ownedItemIds->contains($item->id));
+        $equippedItemId = $gameSession->equipped_item_id;
+
+        // Outfits can be bought again to switch back to them; only the outfit being worn is blocked.
+        // Pets are one-offs, so an owned pet is still skipped.
+        $itemsToBuy = $items->reject(fn (Item $item): bool => $item->id === $equippedItemId
+            || ($item->type === 'pet' && $ownedItemIds->contains($item->id)));
 
         if ($itemsToBuy->isEmpty()) {
-            abort(422, 'You already own these items.');
+            abort(422, $items->contains(fn (Item $item): bool => $item->id === $equippedItemId)
+                ? 'You are already wearing this.'
+                : 'You already own these items.');
         }
 
         $install = ShopifyInstall::query()->where('shop_id', $shopSession->shop_id)->firstOrFail();
@@ -329,13 +336,19 @@ class ShopifyController extends Controller
             if ($order->wasRecentlyCreated) {
                 $gameSession->inventory()->syncWithoutDetaching($itemsToBuy->pluck('id'));
                 $gameSession->deductCredits($total);
+
+                $outfit = $itemsToBuy->reject(fn (Item $item): bool => $item->type === 'pet')->last();
+
+                if ($outfit !== null) {
+                    $gameSession->update(['equipped_item_id' => $outfit->id]);
+                }
             }
 
             return $order;
         });
 
         if ($order->wasRecentlyCreated) {
-            GameSessionInventoryUpdated::dispatch($gameSession);
+            GameSessionInventoryUpdated::dispatch($gameSession, $purchased);
         }
 
         return response()->json([
