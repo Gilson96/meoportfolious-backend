@@ -174,7 +174,7 @@ test('the pet in use cannot be bought again, but an owned pet that is not in use
     ]));
 
     $buy('333', 'a')->assertOk();
-    $buy('333', 'b')->assertUnprocessable()->assertJson(['message' => 'You are already wearing this.']);
+    $buy('333', 'b')->assertUnprocessable()->assertJson(['message' => 'This pet is already with you.']);
     $buy('444', 'c')->assertOk();
     $buy('333', 'd')->assertOk();
 

@@ -29,3 +29,11 @@ test('seeding about me twice does not duplicate it', function () {
 
     expect(AboutMe::query()->count())->toBe(1);
 });
+
+test('about me returns the cv url once it is set', function () {
+    AboutMe::factory()->create(['cv_url' => 'https://example.com/cv.pdf']);
+
+    $this->getJson('/api/about-me')
+        ->assertOk()
+        ->assertJsonPath('cv_url', 'https://example.com/cv.pdf');
+});

@@ -29,3 +29,11 @@ test('seeding shop info twice does not duplicate rows', function () {
 
     expect(ShopInfo::query()->count())->toBe(4);
 });
+
+test('shop info only exposes the panel fields', function () {
+    ShopInfo::factory()->create(['sprite_key' => 'clothes_shop']);
+
+    $this->getJson('/api/shop-info')
+        ->assertOk()
+        ->assertExactJsonStructure(['clothes_shop' => ['title', 'tagline', 'pitch', 'built' => [['name', 'icon']], 'skills']]);
+});

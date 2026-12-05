@@ -277,7 +277,9 @@ class ShopifyController extends Controller
         $itemsToBuy = $items->reject($isInUse);
 
         if ($itemsToBuy->isEmpty()) {
-            abort(422, 'You are already wearing this.');
+            abort(422, $items->contains(fn (Item $item): bool => $item->type === 'pet')
+                ? 'This pet is already with you.'
+                : 'You are already wearing this.');
         }
 
         $install = $shopSession->shop->resolveShopifyInstall() ?? abort(404);
