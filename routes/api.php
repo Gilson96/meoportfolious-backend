@@ -1,13 +1,18 @@
 <?php
 
+use App\Http\Controllers\AboutMeController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\GameSessionController;
 use App\Http\Controllers\ShopController;
 use App\Http\Controllers\ShopifyController;
+use App\Http\Controllers\ShopInfoController;
 use App\Http\Controllers\ShopSessionController;
 use App\Http\Middleware\ResolveGameSession;
 use App\Http\Middleware\ResolveShopSession;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/about-me', [AboutMeController::class, 'show']);
+Route::get('/shop-info', [ShopInfoController::class, 'index']);
 
 Route::prefix('shop')->group(function () {
     Route::get('/', [ShopController::class, 'index']);
