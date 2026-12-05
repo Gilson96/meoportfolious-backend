@@ -12,7 +12,7 @@ class ShopSession extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['game_session_id', 'shop_id', 'created_at', 'closed_at', 'external_cart_id'];
+    protected $fillable = ['game_session_id', 'shop_id', 'created_at', 'closed_at', 'expires_at', 'external_cart_id'];
 
     public function gameSession(): BelongsTo
     {
@@ -31,11 +31,25 @@ class ShopSession extends Model
         return [
             'created_at' => 'datetime',
             'closed_at' => 'datetime',
+            'expires_at' => 'datetime',
         ];
     }
 
     public function hasExpired(): bool
     {
-        return $this->closed_at !== null;
+        return $this->closed_at !== null || $this->expires_at?->isPast() === true;
+    }
+
+    /**
+     * The secret the store page sends with a purchase, so knowing the session id alone is not enough to spend credits.
+     */
+    public function purchaseToken(): string
+    {
+        return hash_hmac('sha256', 'shop-session-purchase:'.$this->id, (string) config('app.key'));
+    }
+
+    public function hasValidPurchaseToken(mixed $token): bool
+    {
+        return is_string($token) && hash_equals($this->purchaseToken(), $token);
     }
 }

@@ -57,6 +57,7 @@ function cartBuyPayload(ShopSession $shopSession, array $overrides = []): array
 {
     return [
         'shop_session_id' => $shopSession->id,
+        'purchase_token' => $shopSession->purchaseToken(),
         'cart_id' => 'abc123',
         'items' => [
             ['product_id' => '111', 'quantity' => 1],
@@ -289,6 +290,23 @@ test('a shop session of an expired game session cannot buy', function () {
     expect(Order::query()->exists())->toBeFalse();
 });
 
+test('an expired shop session cannot buy', function () {
+    $this->shopSession->update(['expires_at' => now()->subMinute()]);
+
+    $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession))->assertNotFound();
+
+    expect(Order::query()->exists())->toBeFalse();
+});
+
+test('a purchase without the shop session purchase token is forbidden', function () {
+    $payload = cartBuyPayload($this->shopSession, ['purchase_token' => str_repeat('0', 64)]);
+
+    $this->postJson(route('shopify.cart-buy'), $payload)->assertForbidden();
+
+    expect(Order::query()->exists())->toBeFalse()
+        ->and($this->gameSession->refresh()->credits)->toBe(10000);
+});
+
 test('an unknown shop session cannot buy', function () {
     $payload = cartBuyPayload($this->shopSession, ['shop_session_id' => fake()->uuid()]);
 
@@ -304,6 +322,8 @@ test('a cart purchase is validated', function (array $overrides, string $invalid
 })->with([
     'missing shop session id' => [['shop_session_id' => null], 'shop_session_id'],
     'shop session id that is not a uuid' => [['shop_session_id' => 'nope'], 'shop_session_id'],
+    'missing purchase token' => [['purchase_token' => null], 'purchase_token'],
+    'purchase token of the wrong length' => [['purchase_token' => 'short'], 'purchase_token'],
     'missing cart id' => [['cart_id' => null], 'cart_id'],
     'cart id that is too long' => [['cart_id' => str_repeat('a', 256)], 'cart_id'],
     'missing items' => [['items' => null], 'items'],
@@ -329,6 +349,7 @@ test('a game shop without its own install buys through the Shopify store named i
 
     $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession, [
         'shop_session_id' => $petSession->id,
+        'purchase_token' => $petSession->purchaseToken(),
         'items' => [['product_id' => '333', 'quantity' => 1]],
     ]))
         ->assertOk()
@@ -355,6 +376,7 @@ test('a game shop with no Shopify install at all cannot buy', function () {
 
     $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession, [
         'shop_session_id' => $session->id,
+        'purchase_token' => $session->purchaseToken(),
         'items' => [['product_id' => '444', 'quantity' => 1]],
     ]))->assertNotFound();
 });

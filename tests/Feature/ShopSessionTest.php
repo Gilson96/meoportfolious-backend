@@ -68,7 +68,9 @@ test('creating a shop session opens it for the shop and the game session in the 
 
     $shopSession = ShopSession::findOrFail($response->json('id'));
 
-    expect($shopSession->hasExpired())->toBeFalse();
+    expect($shopSession->hasExpired())->toBeFalse()
+        ->and($shopSession->expires_at->isFuture())->toBeTrue()
+        ->and($response->json('purchase_token'))->toBe($shopSession->purchaseToken());
 });
 
 test('creating a shop session requires an active game session', function () {

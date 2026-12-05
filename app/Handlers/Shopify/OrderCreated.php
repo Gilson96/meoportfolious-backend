@@ -46,7 +46,9 @@ class OrderCreated
         ]);
 
         $lineItemTitle = $payload['line_items'] ?? null;
-        $purchasedItem = $this->purchasedItem($install->shop_id, Str::slug($lineItemTitle, '_'));
+        $purchasedItem = is_string($lineItemTitle)
+            ? $this->purchasedItem($install->shop_id, Str::slug($lineItemTitle, '_'))
+            : null;
 
         if ($purchasedItem === null) {
             Log::info('Shopify order skipped: its line item does not match an item from this shop', [
@@ -91,6 +93,9 @@ class OrderCreated
                 // but safer, sees the item is already linked and skips it.
                 $shopSession->gameSession->inventory()->syncWithoutDetaching($purchasedItem);
                 $shopSession->gameSession->deductCredits($amount);
+                $shopSession->gameSession->update([
+                    $purchasedItem->type === 'pet' ? 'equipped_pet_id' : 'equipped_item_id' => $purchasedItem->id,
+                ]);
             } catch (Throwable $exception) {
                 Log::error('Shopify order handler: failed to add item to inventory or deduct credits', [
                     ...$logContext,
@@ -114,7 +119,7 @@ class OrderCreated
         });
 
         if ($updatedGameSession !== null) {
-            GameSessionInventoryUpdated::dispatch($shopSession->gameSession);
+            GameSessionInventoryUpdated::dispatch($shopSession->gameSession, [$purchasedItem->sprite_key]);
         }
     }
 

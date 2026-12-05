@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Events\GameSessionInventoryUpdated;
 use App\Http\Controllers\Concerns\VerifiesShopifyWebhooks;
 use App\Jobs\ProcessShopifyWebhookJob;
+use App\Models\GameSession;
 use App\Models\Item;
 use App\Models\Order;
 use App\Models\Shop;
@@ -231,6 +232,7 @@ class ShopifyController extends Controller
     {
         $validated = $request->validate([
             'shop_session_id' => ['required', 'uuid'],
+            'purchase_token' => ['required', 'string', 'size:64'],
             'cart_id' => ['required', 'string', 'max:255'],
             'items' => ['required', 'array', 'min:1', 'max:20'],
             'items.*.product_id' => ['required', 'regex:/^\d+$/'],
@@ -243,7 +245,8 @@ class ShopifyController extends Controller
             ->findOrFail($validated['shop_session_id']);
         $gameSession = $shopSession->gameSession;
 
-        abort_if($gameSession->hasExpired(), 404);
+        abort_unless($shopSession->hasValidPurchaseToken($validated['purchase_token']), 403);
+        abort_if($shopSession->hasExpired() || $gameSession->hasExpired(), 404);
 
         $productIds = collect($validated['items'])->pluck('product_id')->map(fn ($productId) => (string) $productId)->unique()->sort()->values();
 
@@ -318,6 +321,8 @@ class ShopifyController extends Controller
         $purchased = $itemsToBuy->pluck('sprite_key')->values()->all();
 
         $order = DB::transaction(function () use ($externalOrderId, $shopSession, $gameSession, $total, $validated, $purchased, $itemsToBuy): Order {
+            $gameSession->setRawAttributes(GameSession::query()->lockForUpdate()->findOrFail($gameSession->id)->getAttributes(), true);
+
             $order = Order::query()->firstOrCreate(
                 ['external_order_id' => $externalOrderId],
                 [
@@ -334,6 +339,10 @@ class ShopifyController extends Controller
             );
 
             if ($order->wasRecentlyCreated) {
+                if ($gameSession->credits < $total) {
+                    abort(422, 'Not enough credits.');
+                }
+
                 $gameSession->inventory()->syncWithoutDetaching($itemsToBuy->pluck('id'));
                 $gameSession->deductCredits($total);
 
