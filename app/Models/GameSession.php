@@ -13,7 +13,7 @@ class GameSession extends Model
 
     public const INITIAL_CREDITS = 1000;
 
-    protected $fillable = ['credits', 'expires_at', 'equipped_item_id'];
+    protected $fillable = ['credits', 'expires_at', 'equipped_item_id', 'equipped_pet_id'];
 
     public function shopSessions(): HasMany
     {

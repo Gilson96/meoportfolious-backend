@@ -268,18 +268,16 @@ class ShopifyController extends Controller
             abort(422, 'One or more items in the cart are not available.');
         }
 
-        $ownedItemIds = $gameSession->inventory()->pluck('items.id');
-        $equippedItemId = $gameSession->equipped_item_id;
+        // Outfits and pets can be bought again to switch back to them; only the one currently
+        // in use (worn outfit / following pet) is blocked.
+        $isInUse = fn (Item $item): bool => $item->id === ($item->type === 'pet'
+            ? $gameSession->equipped_pet_id
+            : $gameSession->equipped_item_id);
 
-        // Outfits can be bought again to switch back to them; only the outfit being worn is blocked.
-        // Pets are one-offs, so an owned pet is still skipped.
-        $itemsToBuy = $items->reject(fn (Item $item): bool => $item->id === $equippedItemId
-            || ($item->type === 'pet' && $ownedItemIds->contains($item->id)));
+        $itemsToBuy = $items->reject($isInUse);
 
         if ($itemsToBuy->isEmpty()) {
-            abort(422, $items->contains(fn (Item $item): bool => $item->id === $equippedItemId)
-                ? 'You are already wearing this.'
-                : 'You already own these items.');
+            abort(422, 'You are already wearing this.');
         }
 
         $install = $shopSession->shop->resolveShopifyInstall() ?? abort(404);
@@ -338,10 +336,12 @@ class ShopifyController extends Controller
                 $gameSession->deductCredits($total);
 
                 $outfit = $itemsToBuy->reject(fn (Item $item): bool => $item->type === 'pet')->last();
+                $pet = $itemsToBuy->filter(fn (Item $item): bool => $item->type === 'pet')->last();
 
-                if ($outfit !== null) {
-                    $gameSession->update(['equipped_item_id' => $outfit->id]);
-                }
+                $gameSession->update(array_filter([
+                    'equipped_item_id' => $outfit?->id,
+                    'equipped_pet_id' => $pet?->id,
+                ]));
             }
 
             return $order;

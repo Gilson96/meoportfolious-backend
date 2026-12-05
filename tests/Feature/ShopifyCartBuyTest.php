@@ -31,6 +31,7 @@ beforeEach(function () {
         'clothes.myshopify.com/*' => Http::response(['data' => ['nodes' => [
             ['id' => 'gid://shopify/Product/111', 'priceRangeV2' => ['minVariantPrice' => ['amount' => '19.99']]],
             ['id' => 'gid://shopify/Product/222', 'priceRangeV2' => ['minVariantPrice' => ['amount' => '30.00']]],
+            ['id' => 'gid://shopify/Product/444', 'priceRangeV2' => ['minVariantPrice' => ['amount' => '40.00']]],
             ['id' => 'gid://shopify/Product/333', 'priceRangeV2' => ['minVariantPrice' => ['amount' => '50.00']]],
         ]]]),
     ]);
@@ -161,17 +162,23 @@ test('buying the summer dress, then the formal dress, then the summer dress agai
         ->and($formal->id)->not->toBe($summer->id);
 });
 
-test('an owned pet cannot be bought again', function () {
-    $pet = cartBuyItem($this->shop, 'dog', '333');
-    $pet->update(['type' => 'pet']);
-    $this->gameSession->inventory()->attach($pet);
-    $this->gameSession->update(['equipped_item_id' => $this->hat->id]);
+test('the pet in use cannot be bought again, but an owned pet that is not in use can', function () {
+    $dog = cartBuyItem($this->shop, 'dog', '333');
+    $cat = cartBuyItem($this->shop, 'cat', '444');
+    $this->gameSession->update(['credits' => 100000]);
+    $dog->update(['type' => 'pet']);
+    $cat->update(['type' => 'pet']);
+    $buy = fn (string $productId, string $cartId) => $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession, [
+        'cart_id' => $cartId,
+        'items' => [['product_id' => $productId, 'quantity' => 1]],
+    ]));
 
-    $this->postJson(route('shopify.cart-buy'), cartBuyPayload($this->shopSession, [
-        'items' => [['product_id' => '333', 'quantity' => 1]],
-    ]))
-        ->assertUnprocessable()
-        ->assertJson(['message' => 'You already own these items.']);
+    $buy('333', 'a')->assertOk();
+    $buy('333', 'b')->assertUnprocessable()->assertJson(['message' => 'You are already wearing this.']);
+    $buy('444', 'c')->assertOk();
+    $buy('333', 'd')->assertOk();
+
+    expect($this->gameSession->fresh()->equipped_pet_id)->toBe($dog->id);
 });
 
 test('a cart purchase is rejected when the game session does not have enough credits', function () {
