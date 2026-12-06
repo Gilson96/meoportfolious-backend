@@ -1,58 +1,111 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# MeoPortfolious Backend
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+The Laravel API behind [MeoPortfolious](https://meoportfolious-game.pages.dev/), an interactive 2D portfolio game. It manages anonymous game sessions, connects the game's shops to real e-commerce stores, receives their order webhooks and pushes the result to the player in real time.
 
-## About Laravel
+| Repository | What it holds |
+|---|---|
+| [meoportfolious-game](https://github.com/Gilson96/meoportfolious-game) | The React and Phaser front end |
+| **meoportfolious-backend** (this repo) | API, webhooks, queues and broadcasting |
+| [meoportfolious-assets](https://github.com/Gilson96/meoportfolious-assets) | Sprites, atlases and layouts the game loads |
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## What it does
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- **Game sessions:** `POST /api/game-session` creates an anonymous session with starter credits, a starter item and a one-hour expiry. Later calls identify it with a header, handled by the `ResolveGameSession` middleware.
+- **Shops and items:** lists the game's shops and their purchasable items (outfits and pets), with texture and atlas URLs pointing at the assets repo.
+- **Shop sessions:** opening a shop creates a short-lived shop session with a signed purchase token, tying a checkout to one player.
+- **E-commerce integrations:** order webhooks from Shopify, BigCommerce and WooCommerce are verified, queued and processed by dedicated handler classes. A confirmed order adds the item to the player's inventory and deducts credits.
+- **Real time:** `GameSessionInventoryUpdated` is broadcast on the public channel `game-session.{id}` through Laravel Reverb, so the game updates its inventory and credits instantly.
+- **Contact form:** `POST /api/contact` sends an email, rate limited to 5 requests per minute.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Architecture
 
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```
+Store (Shopify / BigCommerce / WooCommerce)
+        | order webhook
+        v
+Controller: verify signature --> queue job --> Handler: record order, update inventory
+                                                   |
+                                                   v
+                                  GameSessionInventoryUpdated (Reverb)
+                                                   |
+                                                   v
+                                         Game client updates live
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Key pieces:
 
-## Contributing
+- `app/Http/Controllers/`: one controller per resource and per integration (`ShopifyController`, `BigCommerceController`, `WooCommerceController`, `GameSessionController`, `ShopSessionController`, `ContactController`).
+- `app/Jobs/`: `ProcessShopifyWebhookJob`, `ProcessBigCommerceWebhookJob`, `ProcessWooCommerceWebhookJob` (queued).
+- `app/Handlers/`: webhook handlers behind a shared interface for each platform.
+- `app/Http/Middleware/`: `ResolveGameSession` and `ResolveShopSession`.
+- `app/Console/Commands/`: `SyncShopifyProducts` and `LinkShopifyProduct`.
+- `database/seeders/`: shops, items and the portfolio's "About me" and info-board content.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Security
 
-## Code of Conduct
+- Shopify webhooks are verified with an HMAC-SHA256 signature using constant-time comparison (`hash_equals`).
+- BigCommerce webhooks are checked against a shared secret, and signed payloads are verified.
+- Shopify and WooCommerce use OAuth install flows.
+- Purchases are tied to a signed per-shop-session token, and sessions expire.
+- Contact and other public endpoints are rate limited. CORS origins come from configuration.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## API overview
 
-## Security Vulnerabilities
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/game-session` | Create a game session |
+| GET / PATCH | `/api/game-session` | Read the session / spend credits |
+| GET | `/api/shop`, `/api/shop/{shop}` | List shops / show one |
+| POST | `/api/shop/{shop}/session` | Open a shop session |
+| GET / DELETE | `/api/shop-session` | Read / close the shop session |
+| GET | `/api/item/{item}` | Show an item |
+| POST | `/api/contact` | Send a contact message |
+| POST | `/api/shopify/order_create`, `/app_uninstalled`, `/cart/buy` | Shopify webhooks and cart purchase |
+| POST | `/api/bigcommerce/order`, `/cart` | BigCommerce webhook and cart link |
+| POST | `/api/woocommerce/auth-callback`, `/order` | WooCommerce OAuth callback and order webhook |
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Tech stack
 
-## License
+PHP 8.3+, Laravel 13, Laravel Reverb (WebSockets), database queues, Pest, Laravel Pint, SQLite for local development. Deployed on Laravel Cloud.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Getting started
+
+Requirements: PHP 8.3 or newer, Composer, Node.js.
+
+```bash
+composer run setup      # install dependencies, create .env, generate the key, migrate, build assets
+php artisan db:seed     # shops, items and portfolio content
+composer run dev        # app server, queue worker and logs
+```
+
+Then point the game's `/api` proxy at `http://localhost:8000`.
+
+### Environment
+
+Copy `.env.example` to `.env`. The main settings are:
+
+| Variable | Purpose |
+|---|---|
+| `APP_URL` | Public URL of this API |
+| `ASSETS_URL` | Base URL of the assets repo (GitHub Pages) |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated front-end origins |
+| `DB_CONNECTION` | `sqlite` locally, a hosted database in production |
+| `QUEUE_CONNECTION` | `database` by default |
+| `BROADCAST_CONNECTION` | `reverb` in production, `log` for simple local runs |
+| `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET`, `REVERB_HOST`, `REVERB_PORT`, `REVERB_SCHEME` | Reverb server and client settings |
+| `SHOPIFY_CLIENT_ID`, `SHOPIFY_OLD_SECRET` | Shopify app credentials (used to verify webhooks) |
+
+Never commit `.env` or real store credentials.
+
+## Testing
+
+```bash
+composer test
+```
+
+The Pest feature suite covers game and shop sessions, item and shop endpoints, Shopify authentication, HMAC verification, order and cart webhooks, product sync, BigCommerce and WooCommerce orders and setup, the contact form and the inventory broadcast.
+
+## Author
+
+Gilson de Almeida, Software Engineer based in Liverpool.
+[LinkedIn](https://www.linkedin.com/in/gilson-de-almeida) | [GitHub](https://github.com/Gilson96)
