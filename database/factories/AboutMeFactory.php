@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 class AboutMeFactory extends Factory
 {
     /**
-     * @return array{name: string, role: string, about: array<int, string>, skills: array<int, array{name: string, icon: string}>, cv_url: null}
+     * @return array{name: string, role: string, about: array<int, string>, skills: array<int, array{name: string, icon: string}>, about_the_game: array{intro: string, sections: array, outro: string}}
      */
     public function definition(): array
     {
@@ -20,7 +20,11 @@ class AboutMeFactory extends Factory
             'role' => fake()->jobTitle(),
             'about' => [fake()->paragraph()],
             'skills' => [['name' => 'React', 'icon' => 'react']],
-            'cv_url' => null,
+            'about_the_game' => [
+                'intro' => fake()->sentence(),
+                'sections' => [],
+                'outro' => fake()->sentence(),
+            ],
         ];
     }
 }

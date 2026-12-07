@@ -15,16 +15,17 @@ class AboutMe extends Model
 
     protected $table = 'about_me';
 
-    protected $fillable = ['name', 'role', 'about', 'skills', 'cv_url'];
+    protected $fillable = ['name', 'role', 'about', 'skills', 'about_the_game'];
 
     /**
-     * @return array{about: 'array', skills: 'array'}
+     * @return array{about: 'array', skills: 'array', about_the_game: 'array'}
      */
     protected function casts(): array
     {
         return [
             'about' => 'array',
             'skills' => 'array',
+            'about_the_game' => 'array',
         ];
     }
 }

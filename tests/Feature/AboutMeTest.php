@@ -13,10 +13,15 @@ test('about me returns the seeded profile', function () {
         ->assertOk()
         ->assertJsonPath('name', 'Gilson de Almeida')
         ->assertJsonPath('role', 'Software Engineer')
-        ->assertJsonPath('cv_url', null)
-        ->assertJsonCount(1, 'about')
+        ->assertJsonMissingPath('cv_url')
+        ->assertJsonCount(3, 'about')
         ->assertJsonCount(9, 'skills')
-        ->assertJsonPath('skills.0', ['name' => 'React', 'icon' => 'react']);
+        ->assertJsonPath('skills.0', ['name' => 'React', 'icon' => 'react'])
+        ->assertJsonCount(2, 'about_the_game.sections')
+        ->assertJsonCount(3, 'about_the_game.sections.0.items')
+        ->assertJsonCount(4, 'about_the_game.sections.1.items')
+        ->assertJsonPath('about_the_game.sections.1.items.3.url', null)
+        ->assertJsonPath('about_the_game.outro', 'It works on a phone too, with an on-screen joystick.');
 });
 
 test('about me is not found before it is seeded', function () {
@@ -28,12 +33,4 @@ test('seeding about me twice does not duplicate it', function () {
     $this->seed(AboutMeSeeder::class);
 
     expect(AboutMe::query()->count())->toBe(1);
-});
-
-test('about me returns the cv url once it is set', function () {
-    AboutMe::factory()->create(['cv_url' => 'https://example.com/cv.pdf']);
-
-    $this->getJson('/api/about-me')
-        ->assertOk()
-        ->assertJsonPath('cv_url', 'https://example.com/cv.pdf');
 });
