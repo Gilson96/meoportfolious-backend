@@ -28,7 +28,7 @@ class AboutMeSeeder extends Seeder
                 ['name' => 'Tailwind CSS', 'icon' => 'tailwindcss'],
                 ['name' => 'Laravel', 'icon' => 'laravel'],
                 ['name' => 'MySQL', 'icon' => 'mysql'],
-                ['name' => 'Git', 'icon' => 'git'],
+                ['name' => 'E-commerce integration', 'icon' => 'shopify'],
                 ['name' => 'GitHub', 'icon' => 'github'],
             ],
             'about_the_game' => [
