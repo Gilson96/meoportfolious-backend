@@ -37,7 +37,7 @@ class ShopInfoSeeder extends Seeder
                     ['name' => 'TypeScript', 'icon' => 'typescript'],
                     ['name' => 'Tailwind CSS', 'icon' => 'tailwindcss'],
                 ],
-                'skills' => ['E-commerce integration', 'Custom Shopify theme', 'Real-time updates', 'API design'],
+                'skills' => null,
             ],
             'pet_shop' => [
                 'title' => 'Pet Shop',
@@ -49,7 +49,7 @@ class ShopInfoSeeder extends Seeder
                     ['name' => 'TypeScript', 'icon' => 'typescript'],
                     ['name' => 'Tailwind CSS', 'icon' => 'tailwindcss'],
                 ],
-                'skills' => ['E-commerce integration', 'Custom Shopify theme', 'Real-time updates', 'API design'],
+                'skills' => null,
             ],
             'arcade_shop' => [
                 'title' => 'Arcade',

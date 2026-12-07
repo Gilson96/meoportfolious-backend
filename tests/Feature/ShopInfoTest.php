@@ -15,7 +15,7 @@ test('shop info is keyed by sprite key', function () {
         ->assertJsonStructure(['my_house', 'clothes_shop', 'pet_shop', 'arcade_shop'])
         ->assertJsonPath('clothes_shop.title', 'Clothes Store')
         ->assertJsonPath('clothes_shop.built.0', ['name' => 'Shopify', 'icon' => 'shopify'])
-        ->assertJsonPath('clothes_shop.skills.0', 'E-commerce integration')
+        ->assertJsonPath('clothes_shop.skills', null)
         ->assertJsonPath('my_house.skills', null);
 });
 
