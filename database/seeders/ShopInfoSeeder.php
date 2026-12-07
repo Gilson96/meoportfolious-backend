@@ -43,12 +43,12 @@ class ShopInfoSeeder extends Seeder
             'pet_shop' => [
                 'title' => 'Pet Shop',
                 'tagline' => 'Adopt a friend, live',
-                'pitch' => 'Use the button below to step inside, then approach the counter on the right and press O to begin checkout. Once the purchase is confirmed, your credits update and your new pet appears beside you, following you around the village and staying with you when you return. If it ever gets in the way, step into My House and press L to leave it resting at home, then press L again to call it back.',
+                'pitch' => 'Use the button below to step inside, then approach the counter on the right and press O to begin checkout. Once the purchase is confirmed, your credits update and your new pet appears beside you, following you around the village. If it ever gets in the way, step into My House and press L to leave it resting at home, then press L again to call it back.',
                 'built' => [
                     ['name' => 'Laravel', 'icon' => 'laravel'],
                     ['name' => 'PHP', 'icon' => 'php'],
                     ['name' => 'MySQL', 'icon' => 'mysql'],
-                    ['name' => 'Pusher', 'icon' => 'pusher'],
+                    ['name' => 'Laravel Reverb', 'icon' => 'reverb'],
                     ['name' => 'React', 'icon' => 'react'],
                 ],
                 'skills' => null,
