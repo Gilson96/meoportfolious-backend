@@ -16,7 +16,9 @@ class AboutMeSeeder extends Seeder
             'name' => 'Gilson de Almeida',
             'role' => 'Software Engineer',
             'about' => [
-                "I'm a software engineer who loves building things people actually enjoy using. What drives me is curiosity. I like understanding how things work, trying new tools, and turning a rough idea into something polished.",
+                "I'm a software engineer who enjoys trying new things and figuring out how they work. I have commercial experience in full-stack web development, mainly with React and Laravel.",
+                "I built this game because I wanted something different from a conventional portfolio or yet another CRUD project. I wanted to give people a more interesting way to explore my skills and see what I can build.",
+                "The Shopify integration comes from my commercial experience working with e-commerce platforms. Rather than building another React SPA with basic CRUD operations, I wanted to experiment with something closer to a real application, with store integrations, events and real-time updates.",
             ],
             'skills' => [
                 ['name' => 'React', 'icon' => 'react'],
