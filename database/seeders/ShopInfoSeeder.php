@@ -30,7 +30,7 @@ class ShopInfoSeeder extends Seeder
             'clothes_shop' => [
                 'title' => 'Clothes Store',
                 'tagline' => 'Time for a new outfit',
-                'pitch' => 'Use the button below to enter the shop. Walk up to the counter on the right and press **O** to start checkout. Once your purchase is confirmed, your credits will update and the game will reload with your character wearing the new outfit.',
+                'pitch' => 'Use the button below to enter the shop. Walk up to the counter on the right and press 𝐎 to start checkout. Once your purchase is confirmed, your credits will update and the game will reload with your character wearing the new outfit.',
                 'built' => [
                     ['name' => 'Shopify', 'icon' => 'shopify'],
                     ['name' => 'Laravel', 'icon' => 'laravel'],
@@ -43,7 +43,7 @@ class ShopInfoSeeder extends Seeder
             'pet_shop' => [
                 'title' => 'Pet Shop',
                 'tagline' => 'Find your new companion',
-                'pitch' => "Use the button below to enter the shop. Walk up to the counter on the right and press **O** to start checkout.\n\nOnce your purchase is confirmed, your credits will update and your new pet will appear beside you, following you around the village.\n\nNeed a break? Head to My House and press **L** to let your pet rest at home. Press **L** again whenever you want your companion back by your side.",
+                'pitch' => "Use the button below to enter the shop. Walk up to the counter on the right and press 𝐎 to start checkout.\n\nOnce your purchase is confirmed, your credits will update and your new pet will appear beside you, following you around the village.\n\nNeed a break? Head to My House and press 𝐋 to let your pet rest at home. Press 𝐋 again whenever you want your companion back by your side.",
                 'built' => [
                     ['name' => 'Shopify', 'icon' => 'shopify'],
                     ['name' => 'Laravel', 'icon' => 'laravel'],
@@ -55,13 +55,12 @@ class ShopInfoSeeder extends Seeder
             ],
             'arcade_shop' => [
                 'title' => 'Arcade',
-                'tagline' => "Play, don't just read",
-                'pitch' => "Use the button below to enter the arcade. Walk up to a machine and press **P** to play one of the mini-games, such as Snake, Tic-Tac-Toe or Memory.\n\nPress **Esc** to close a game and return to the arcade.",
+                'tagline' => 'Step into the arcade',
+                'pitch' => "Use the button below to enter the arcade. Walk up to a machine and press 𝐏 to play one of the mini-games, such as Snake, Tic-Tac-Toe or Memory.\n\nPress 𝐄𝐬𝐜 to close a game and return to the arcade.",
                 'built' => [
                     ['name' => 'JavaScript', 'icon' => 'javascript'],
                     ['name' => 'TypeScript', 'icon' => 'typescript'],
                     ['name' => 'HTML5', 'icon' => 'html5'],
-                    ['name' => 'React', 'icon' => 'react'],
                 ],
                 'skills' => null,
             ],
