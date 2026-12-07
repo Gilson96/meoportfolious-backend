@@ -46,7 +46,6 @@ class ShopInfoSeeder extends Seeder
                 'built' => [
                     ['name' => 'Shopify', 'icon' => 'shopify'],
                     ['name' => 'Laravel', 'icon' => 'laravel'],
-                    ['name' => 'React', 'icon' => 'react'],
                     ['name' => 'TypeScript', 'icon' => 'typescript'],
                     ['name' => 'Tailwind CSS', 'icon' => 'tailwindcss'],
                 ],
