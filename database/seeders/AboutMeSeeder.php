@@ -17,8 +17,9 @@ class AboutMeSeeder extends Seeder
             'role' => 'Software Engineer',
             'about' => [
                 "I'm a software engineer who enjoys trying new things and figuring out how they work. I have commercial experience in full-stack web development, mainly with React and Laravel.",
-                'I built this game because I wanted something different from a conventional portfolio or yet another CRUD project. I wanted to give people a more interesting way to explore my skills and see what I can build.',
-                'The Shopify integration comes from my commercial experience working with e-commerce platforms. Rather than building another React SPA with basic CRUD operations, I wanted to experiment with something closer to a real application, with store integrations, events and real-time updates.',
+                'I built this game in two months, in my free time outside work. One of the biggest challenges was getting familiar with Phaser and implementing game mechanics, such as making the pet follow the player or freezing character movement during checkout. Along the way, I learned about animations, sprites, collisions and plenty of other things.',
+                'It was exciting to bring everything together and use different technologies to build something fun and visually interesting. I wanted to create something different from a conventional portfolio or yet another CRUD project. Something that gives people a more interesting way to explore my skills and see what I can build.',
+                'The Shopify integration comes from my commercial experience working with e-commerce platforms. Rather than building another React SPA with basic CRUD operations, I wanted to experiment with something closer to a real application, combining store integrations, events and real-time updates.',
             ],
             'skills' => [
                 ['name' => 'React', 'icon' => 'react'],
