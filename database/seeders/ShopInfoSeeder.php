@@ -29,8 +29,8 @@ class ShopInfoSeeder extends Seeder
             ],
             'clothes_shop' => [
                 'title' => 'Clothes Store',
-                'tagline' => 'Where the game meets real e-commerce',
-                'pitch' => "**Time for a new outfit**\n\nUse the button below to enter the shop. Walk up to the counter on the right and press **O** to start checkout.\n\nOnce your purchase is confirmed, your credits will update and the game will reload with your character wearing the new outfit.",
+                'tagline' => 'Time for a new outfit',
+                'pitch' => 'Use the button below to enter the shop. Walk up to the counter on the right and press **O** to start checkout. Once your purchase is confirmed, your credits will update and the game will reload with your character wearing the new outfit.',
                 'built' => [
                     ['name' => 'Shopify', 'icon' => 'shopify'],
                     ['name' => 'Laravel', 'icon' => 'laravel'],
@@ -42,8 +42,8 @@ class ShopInfoSeeder extends Seeder
             ],
             'pet_shop' => [
                 'title' => 'Pet Shop',
-                'tagline' => 'Adopt a friend, live',
-                'pitch' => "**Find your new companion**\n\nUse the button below to enter the shop. Walk up to the counter on the right and press **O** to start checkout.\n\nOnce your purchase is confirmed, your credits will update and your new pet will appear beside you, following you around the village.\n\nNeed a break? Head to My House and press **L** to let your pet rest at home. Press **L** again whenever you want your companion back by your side.",
+                'tagline' => 'Find your new companion',
+                'pitch' => "Use the button below to enter the shop. Walk up to the counter on the right and press **O** to start checkout.\n\nOnce your purchase is confirmed, your credits will update and your new pet will appear beside you, following you around the village.\n\nNeed a break? Head to My House and press **L** to let your pet rest at home. Press **L** again whenever you want your companion back by your side.",
                 'built' => [
                     ['name' => 'Laravel', 'icon' => 'laravel'],
                     ['name' => 'PHP', 'icon' => 'php'],
