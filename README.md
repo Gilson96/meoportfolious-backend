@@ -1,6 +1,6 @@
 # MeoPortfolious Backend
 
-The Laravel API behind [MeoPortfolious](https://meoportfolious-game.pages.dev/), an interactive 2D portfolio game. It manages anonymous game sessions, connects the game's shops to real e-commerce stores, receives their order webhooks and pushes the result to the player in real time.
+The Laravel API behind [MeoPortfolious](https://meoportfolious-game.pages.dev/), an interactive 2D portfolio game. It manages anonymous game sessions, connects the game's shops to a real Shopify store, receives its order webhooks and pushes the result to the player in real time.
 
 | Repository | What it holds |
 |---|---|
@@ -10,33 +10,40 @@ The Laravel API behind [MeoPortfolious](https://meoportfolious-game.pages.dev/),
 
 ## What it does
 
-- **Game sessions:** `POST /api/game-session` creates an anonymous session with starter credits, a starter item and a one-hour expiry. Later calls identify it with a header, handled by the `ResolveGameSession` middleware.
+- **Game sessions:** `POST /api/game-session` creates an anonymous session with starter credits, a starter item and a one-hour expiry. The frontend stores the session id and sends it with every later request in the `X-Game-Session` header, which the `ResolveGameSession` middleware resolves.
 - **Shops and items:** lists the game's shops and their purchasable items (outfits and pets), with texture and atlas URLs pointing at the assets repo.
-- **Shop sessions:** opening a shop creates a short-lived shop session with a signed purchase token, tying a checkout to one player.
-- **E-commerce integrations:** order webhooks from Shopify, BigCommerce and WooCommerce are verified, queued and processed by dedicated handler classes. A confirmed order adds the item to the player's inventory and deducts credits.
+- **Shop sessions:** opening a shop creates a short-lived shop session with a signed purchase token, tying a checkout to one player. A cart purchase with a missing or wrong token is rejected with a 403.
+- **Shopify integration:** order webhooks are verified, queued and processed by a dedicated handler. A confirmed order is recorded once, adds the item to the player's inventory and deducts credits.
 - **Real time:** `GameSessionInventoryUpdated` is broadcast on the public channel `game-session.{id}` through Laravel Reverb, so the game updates its inventory and credits instantly.
 - **Contact form:** `POST /api/contact` sends an email, rate limited to 5 requests per minute.
 
 ## Architecture
 
 ```
-Store (Shopify / BigCommerce / WooCommerce)
-        | order webhook
-        v
-Controller: verify signature --> queue job --> Handler: record order, update inventory
-                                                   |
-                                                   v
-                                  GameSessionInventoryUpdated (Reverb)
-                                                   |
-                                                   v
-                                         Game client updates live
+Shopify store
+      | order webhook
+      v
+ShopifyController: verify the HMAC signature
+      |
+      v
+ProcessShopifyWebhookJob (queued)
+      |
+      v
+OrderCreated handler: skip duplicate orders, record the order,
+                      add the item to the inventory, deduct credits
+      |
+      v
+GameSessionInventoryUpdated (Reverb, channel game-session.{id})
+      |
+      v
+Game client updates live
 ```
 
 Key pieces:
 
-- `app/Http/Controllers/`: one controller per resource and per integration (`ShopifyController`, `BigCommerceController`, `WooCommerceController`, `GameSessionController`, `ShopSessionController`, `ContactController`).
-- `app/Jobs/`: `ProcessShopifyWebhookJob`, `ProcessBigCommerceWebhookJob`, `ProcessWooCommerceWebhookJob` (queued).
-- `app/Handlers/`: webhook handlers behind a shared interface for each platform.
+- `app/Http/Controllers/`: one controller per resource, plus the Shopify integration (`ShopifyController`, `ShopifyActionsController`) alongside `GameSessionController`, `ShopSessionController`, `ShopController`, `AboutMeController`, `ShopInfoController` and `ContactController`.
+- `app/Jobs/`: `ProcessShopifyWebhookJob` (queued).
+- `app/Handlers/Shopify/`: `OrderCreated`, which processes a confirmed order.
 - `app/Http/Middleware/`: `ResolveGameSession` and `ResolveShopSession`.
 - `app/Console/Commands/`: `SyncShopifyProducts` and `LinkShopifyProduct`.
 - `database/seeders/`: shops, items and the portfolio's "About me" and info-board content.
@@ -44,9 +51,10 @@ Key pieces:
 ## Security
 
 - Shopify webhooks are verified with an HMAC-SHA256 signature using constant-time comparison (`hash_equals`).
-- BigCommerce webhooks are checked against a shared secret, and signed payloads are verified.
-- Shopify and WooCommerce use OAuth install flows.
-- Purchases are tied to a signed per-shop-session token, and sessions expire.
+- Shopify uses an OAuth install flow.
+- Duplicate webhook deliveries are ignored: each order is stored against a unique external order id.
+- Purchases are tied to a signed per-shop-session token, and sessions expire after an hour.
+- Cart purchases lock the game session and re-check credits inside a transaction, so concurrent buys can't take the balance below zero.
 - Contact and other public endpoints are rate limited. CORS origins come from configuration.
 
 ## API overview
@@ -61,12 +69,10 @@ Key pieces:
 | GET | `/api/item/{item}` | Show an item |
 | POST | `/api/contact` | Send a contact message |
 | POST | `/api/shopify/order_create`, `/app_uninstalled`, `/cart/buy` | Shopify webhooks and cart purchase |
-| POST | `/api/bigcommerce/order`, `/cart` | BigCommerce webhook and cart link |
-| POST | `/api/woocommerce/auth-callback`, `/order` | WooCommerce OAuth callback and order webhook |
 
 ## How it was built
 
-This project is AI-assisted. I designed the architecture across the three repositories using AI to write part of the code and the art.
+This is an AI-assisted project. I designed the architecture across the three repositories and used AI tools to help with parts of the implementation and pixel-art generation.
 
 ## Tech stack
 
@@ -107,7 +113,7 @@ Never commit `.env` or real store credentials.
 composer test
 ```
 
-The Pest feature suite covers game and shop sessions, item and shop endpoints, Shopify authentication, HMAC verification, order and cart webhooks, product sync, BigCommerce and WooCommerce orders and setup, the contact form and the inventory broadcast.
+The Pest suite has 112 tests. It covers game and shop sessions, item and shop endpoints, Shopify authentication, HMAC verification, order, cart and uninstall webhooks, product sync and linking, About and shop info content, the contact form and the inventory broadcast.
 
 ## Author
 
