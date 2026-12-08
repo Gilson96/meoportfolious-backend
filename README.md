@@ -64,6 +64,10 @@ Key pieces:
 | POST | `/api/bigcommerce/order`, `/cart` | BigCommerce webhook and cart link |
 | POST | `/api/woocommerce/auth-callback`, `/order` | WooCommerce OAuth callback and order webhook |
 
+## How it was built
+
+This project is AI-assisted. I designed the architecture across the three repositories using AI to write part of the code and the art.
+
 ## Tech stack
 
 PHP 8.3+, Laravel 13, Laravel Reverb (WebSockets), database queues, Pest, Laravel Pint, SQLite for local development. Deployed on Laravel Cloud.
