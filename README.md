@@ -54,8 +54,6 @@ Key pieces:
 - Shopify uses an OAuth install flow.
 - Duplicate webhook deliveries are ignored: each order is stored against a unique external order id.
 - Purchases are tied to a signed per-shop-session token, and sessions expire after an hour.
-- Cart purchases lock the game session and re-check credits inside a transaction, so concurrent buys can't take the balance below zero.
-- Contact and other public endpoints are rate limited. CORS origins come from configuration.
 
 ## API overview
 
@@ -105,15 +103,13 @@ Copy `.env.example` to `.env`. The main settings are:
 | `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET`, `REVERB_HOST`, `REVERB_PORT`, `REVERB_SCHEME` | Reverb server and client settings |
 | `SHOPIFY_CLIENT_ID`, `SHOPIFY_OLD_SECRET` | Shopify app credentials (used to verify webhooks) |
 
-Never commit `.env` or real store credentials.
-
 ## Testing
 
 ```bash
 composer test
 ```
 
-The Pest suite has 112 tests. It covers game and shop sessions, item and shop endpoints, Shopify authentication, HMAC verification, order, cart and uninstall webhooks, product sync and linking, About and shop info content, the contact form and the inventory broadcast.
+The Pest suite has 112 tests. It covers game and shop sessions, item and shop endpoints, Shopify authentication, HMAC verification, order, cart and uninstall webhooks, product sync and linking, About and shop info content and the inventory broadcast.
 
 ## Author
 
