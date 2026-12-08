@@ -1,6 +1,6 @@
 # MeoPortfolious Backend
 
-The Laravel API behind [MeoPortfolious](https://meoportfolious-game.pages.dev/), an interactive 2D portfolio game. It manages anonymous game sessions, connects the game's shops to a real Shopify store, receives its order webhooks and pushes the result to the player in real time.
+The Laravel API behind [MeoPortfolious](https://meoportfolious-game.pages.dev/), an interactive 2D portfolio game. It manages anonymous game sessions, connects the game's shops to a Shopify store, processes incoming order webhooks and updates the player's inventory and credits in real time.
 
 | Repository | What it holds |
 |---|---|
@@ -13,7 +13,7 @@ The Laravel API behind [MeoPortfolious](https://meoportfolious-game.pages.dev/),
 - **Game sessions:** `POST /api/game-session` creates an anonymous session with starter credits, a starter item and a one-hour expiry. The frontend stores the session id and sends it with every later request in the `X-Game-Session` header, which the `ResolveGameSession` middleware resolves.
 - **Shops and items:** lists the game's shops and their purchasable items (outfits and pets), with texture and atlas URLs pointing at the assets repo.
 - **Shop sessions:** opening a shop creates a short-lived shop session with a signed purchase token, tying a checkout to one player. A cart purchase with a missing or wrong token is rejected with a 403.
-- **Shopify integration:** order webhooks are verified, queued and processed by a dedicated handler. A confirmed order is recorded once, adds the item to the player's inventory and deducts credits.
+- **Shopify integration:** order webhooks are verified, queued and processed by a dedicated handler. Each confirmed order is recorded once, adds the purchased item to the player's inventory and deducts credits.
 - **Real time:** `GameSessionInventoryUpdated` is broadcast on the public channel `game-session.{id}` through Laravel Reverb, so the game updates its inventory and credits instantly.
 - **Contact form:** `POST /api/contact` sends an email, rate limited to 5 requests per minute.
 
@@ -33,7 +33,7 @@ OrderCreated handler: skip duplicate orders, record the order,
                       add the item to the inventory, deduct credits
       |
       v
-GameSessionInventoryUpdated (Reverb, channel game-session.{id})
+GameSessionInventoryUpdated (broadcast through Laravel Reverb, channel game-session.{id})
       |
       v
 Game client updates live
@@ -50,10 +50,10 @@ Key pieces:
 
 ## Security
 
-- Shopify webhooks are verified with an HMAC-SHA256 signature using constant-time comparison (`hash_equals`).
+- **Webhook signature:** Shopify webhooks are verified with an HMAC-SHA256 signature using constant-time comparison (`hash_equals`). This checks that the request came from Shopify and wasn't tampered with.
 - Shopify uses an OAuth install flow.
-- Duplicate webhook deliveries are ignored: each order is stored against a unique external order id.
-- Purchases are tied to a signed per-shop-session token, and sessions expire after an hour.
+- **Duplicate protection:** each order is stored against a unique external order id, so a webhook that is delivered twice is ignored.
+- **Purchase token:** purchases are tied to a signed per-shop-session token, so a purchase request must belong to a valid shop session. Sessions expire after an hour.
 
 ## API overview
 
@@ -83,7 +83,7 @@ Requirements: PHP 8.3 or newer, Composer, Node.js.
 ```bash
 composer run setup      # install dependencies, create .env, generate the key, migrate, build assets
 php artisan db:seed     # shops, items and portfolio content
-composer run dev        # app server, queue worker and logs
+composer run dev        # app server, queue worker, Reverb, logs and Vite
 ```
 
 Then point the game's `/api` proxy at `http://localhost:8000`.
@@ -101,7 +101,7 @@ Copy `.env.example` to `.env`. The main settings are:
 | `QUEUE_CONNECTION` | `database` by default |
 | `BROADCAST_CONNECTION` | `reverb` in production, `log` for simple local runs |
 | `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET`, `REVERB_HOST`, `REVERB_PORT`, `REVERB_SCHEME` | Reverb server and client settings |
-| `SHOPIFY_CLIENT_ID`, `SHOPIFY_OLD_SECRET` | Shopify app credentials (used to verify webhooks) |
+| `SHOPIFY_CLIENT_ID`, `SHOPIFY_OLD_SECRET` | Shopify app credentials. `SHOPIFY_OLD_SECRET` is the secret of the old Shopify app, and it is the value used to verify webhook signatures |
 
 ## Testing
 
