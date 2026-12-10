@@ -33,7 +33,7 @@ class AboutMeSeeder extends Seeder
                 ['name' => 'GitHub', 'icon' => 'github'],
             ],
             'about_the_game' => [
-                'intro' => "Meoportfolious is a little town you can walk around and explore. The shops aren't just decorative: what you do in them changes things in the game.",
+                'intro' => "MeoPortfolious is a little town you can walk around and explore. The shops aren't just decorative: what you do in them changes things in the game.",
                 'sections' => [
                     [
                         'title' => 'How the world was created',

@@ -113,5 +113,5 @@ The Pest suite has 112 tests. It covers game and shop sessions, item and shop en
 
 ## Author
 
-Gilson de Almeida, Software Engineer based in UK.
+Gilson de Almeida, Software Engineer based in the UK.
 [LinkedIn](https://www.linkedin.com/in/gilson-de-almeida) | [GitHub](https://github.com/Gilson96)
