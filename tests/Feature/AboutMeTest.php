@@ -15,7 +15,7 @@ test('about me returns the seeded profile', function () {
         ->assertJsonPath('role', 'Software Engineer')
         ->assertJsonMissingPath('cv_url')
         ->assertJsonCount(4, 'about')
-        ->assertJsonCount(9, 'skills')
+        ->assertJsonCount(8, 'skills')
         ->assertJsonPath('skills.0', ['name' => 'React', 'icon' => 'react'])
         ->assertJsonCount(2, 'about_the_game.sections')
         ->assertJsonCount(3, 'about_the_game.sections.0.items')

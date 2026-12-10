@@ -25,7 +25,6 @@ class AboutMeSeeder extends Seeder
                 ['name' => 'React', 'icon' => 'react'],
                 ['name' => 'TypeScript', 'icon' => 'typescript'],
                 ['name' => 'JavaScript', 'icon' => 'javascript'],
-                ['name' => 'Next.js', 'icon' => 'nextdotjs'],
                 ['name' => 'Tailwind CSS', 'icon' => 'tailwindcss'],
                 ['name' => 'Laravel', 'icon' => 'laravel'],
                 ['name' => 'MySQL', 'icon' => 'mysql'],
